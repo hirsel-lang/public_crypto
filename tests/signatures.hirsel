@@ -1,0 +1,150 @@
+const PUBLIC: String = "40f101228cf0bc6ac80598c73e74526586b2e11bfabb7f4e9014df6a1635ea7b"
+
+const SIGNED_EMPTY: String =
+    "781cda252f40f4adf08341fd8fa7299c2810052ce4aefc95759ca78b53d5b01850ca9338b88e75567fbf362a2576f2fd938225b90bf1b4d7df4c69cee3ebf182"
+
+const SIGNED_HELLO: String =
+    "70c74286d36ef080243fe11d0d961ffd68ddba0ecc91c540fa9acfa47e09bd43dae2672009b271b275098bc1f5b6da4669405e520ec99d2c0ae5c4181d4ec886"
+
+const SIGNED_HELLO_UNMARKED: String =
+    "2c0e7d5423854ea466291deef04247856a851996f82fdce8640c35ae8954a21dfda5f4ce1bf4988bce2890bec9477072f9006b9ee81c505e4c1d38c638c41c07"
+
+const SIGNED_HELLO_S_PLUS_L: String =
+    "70c74286d36ef080243fe11d0d961ffd68ddba0ecc91c540fa9acfa47e09bd43c7b65d7d2315840a4ca68264d4b0b95b69405e520ec99d2c0ae5c4181d4ec896"
+
+const SIGNED_EMPTY_CONTEXT: String =
+    "7226b4d71fb6962b1927e5ecdc99d54ecd8ae5966fb1a5d04b3a324f62f69f70761fe6021931464248656b905b6e16b7633c3e2b2f31be8eb6063404f7c8bd80"
+
+const SIGNED_LONG: String =
+    "e05dff583f3e9d99ab796b1645b4895a6358f1cb0ab748bc7167f6a601d6bd04280f0d74dff0c43fbface2f21318a01242d7e67cf8dfc7781bf1aead6d104e89"
+
+const PREAUDIT_PUBLIC: String = "3a19b410d8825ab2a49acc2bc9a44c07a6cd3563881fd2c454e39f7df68f6700"
+
+const PREAUDIT_SIGNED: String =
+    "1003cd3153b94df85822d0be7bc3420d6acc35ae5d024283f4f82055e9766632de4801a3d224daa3b1ed526d4e5e3ab7c2a3924e337a3f962745c0eef20c050a"
+
+const ZERO_SEED_PUBLIC: String = "def12e42f3e487e9b14095aa8d5cc16a33491f1b50dadcf8811d1480f3fa8627"
+
+const ZERO_SEED_SIGNED: String =
+    "28a854d54903e056f89581c691c1f7d2ff39f8f896c9e9c22475e60902cc2b3547199e0e91fa32902028f2ca2355e8cdd16cfe19ba5e8b658c94aa80f3b81a00"
+
+fn marked(h: String) -> Bytes {
+    let mut sig = support.hex(h)
+    sig[63] |= 0x80
+    sig
+}
+
+fn both(public: String, message: Bytes, sig: Bytes) -> (bool, bool) {
+    let pk = support.hex(public)
+    (
+        substrate.verify_sr25519(HostV1, pk, message, sig),
+        substrate.verify_sr25519(HostV2, pk, message, sig),
+    )
+}
+
+@test
+fn sr25519_accepts_signatures() -> Result[(), ()] {
+    let pk = support.hex(PUBLIC)
+    assert(sr25519.verify(pk, b"substrate", b"", support.hex(SIGNED_EMPTY)))
+    assert(sr25519.verify(pk, b"substrate", b"hello", support.hex(SIGNED_HELLO)))
+    assert(sr25519.verify(pk, b"", support.pattern(1, 3), support.hex(SIGNED_EMPTY_CONTEXT)))
+    assert(sr25519.verify(pk, b"example.org/v1", support.pattern(400, 4), support.hex(SIGNED_LONG)))
+    let t = sr25519.signing_transcript(b"example.org/v1", support.pattern(400, 4))
+    assert(sr25519.verify_transcript(pk, t, support.hex(SIGNED_LONG)))
+    Ok(())
+}
+
+@test
+fn sr25519_separates_context_and_message() -> Result[(), ()] {
+    let pk = support.hex(PUBLIC)
+    let sig = support.hex(SIGNED_HELLO)
+    assert(!sr25519.verify(pk, b"substrat", b"hello", sig))
+    assert(!sr25519.verify(pk, b"", b"hello", sig))
+    assert(!sr25519.verify(pk, b"substrate", b"hellp", sig))
+    assert(!sr25519.verify(pk, b"substratehello", b"", sig))
+    assert(!sr25519.verify(pk, b"", support.pattern(1, 3), support.hex(SIGNED_LONG)))
+    assert(!sr25519.verify(support.hex(PREAUDIT_PUBLIC), b"substrate", b"hello", sig))
+    Ok(())
+}
+
+@test
+fn sr25519_refuses_malformed() -> Result[(), ()] {
+    let pk = support.hex(PUBLIC)
+    assert(!sr25519.verify(pk, b"substrate", b"hello", support.hex(SIGNED_HELLO_S_PLUS_L)))
+    assert(!sr25519.verify(pk, b"substrate", b"hello", support.hex(SIGNED_HELLO_UNMARKED)))
+    assert(
+        !sr25519.verify(
+            pk,
+            b"substrate",
+            b"hello",
+            support.slice(support.hex(SIGNED_HELLO), 0, 63),
+        ),
+    )
+    let mut flipped = support.hex(SIGNED_HELLO)
+    flipped[0] ^= 1
+    assert(!sr25519.verify(pk, b"substrate", b"hello", flipped))
+    let non_canonical_key = support.hex(
+        "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+    )
+    assert(!sr25519.verify(non_canonical_key, b"substrate", b"hello", support.hex(SIGNED_HELLO)))
+    assert(
+        !sr25519.verify(
+            support.slice(pk, 0, 31),
+            b"substrate",
+            b"hello",
+            support.hex(SIGNED_HELLO),
+        ),
+    )
+    Ok(())
+}
+
+@test
+fn host_rules_agree_on_marked_signatures() -> Result[(), ()] {
+    assert(both(PUBLIC, b"", support.hex(SIGNED_EMPTY)) == (true, true))
+    assert(both(PUBLIC, b"hello", support.hex(SIGNED_HELLO)) == (true, true))
+    assert(both(PUBLIC, b"hullo", support.hex(SIGNED_HELLO)) == (false, false))
+    assert(both(PUBLIC, b"hello", support.hex(SIGNED_HELLO_S_PLUS_L)) == (false, false))
+    assert(both(PUBLIC, b"hello", support.hex(SIGNED_HELLO_UNMARKED)) == (false, false))
+    Ok(())
+}
+
+@test
+fn host_rules_disagree_on_preaudit_signatures() -> Result[(), ()] {
+    let message = support.pattern(50, 11)
+    assert(both(PREAUDIT_PUBLIC, message, support.hex(PREAUDIT_SIGNED)) == (true, false))
+    assert(
+        both(PREAUDIT_PUBLIC, support.pattern(50, 12), support.hex(PREAUDIT_SIGNED))
+            == (false, false),
+    )
+    assert(both(PREAUDIT_PUBLIC, message, marked(PREAUDIT_SIGNED)) == (false, false))
+    assert(both(ZERO_SEED_PUBLIC, b"SUBSTRATE", support.hex(ZERO_SEED_SIGNED)) == (true, false))
+    assert(both(ZERO_SEED_PUBLIC, b"SUBSTRATE", marked(ZERO_SEED_SIGNED)) == (false, false))
+    assert(both(PUBLIC, message, support.hex(PREAUDIT_SIGNED)) == (false, false))
+    Ok(())
+}
+
+@test
+fn sdk_hashers() -> Result[(), ()] {
+    assert(
+        support.bytes32(substrate.storage_prefix(b"System", b"Account"))
+            == support.hex("26aa394eea5630e07c48ae0c9558cef7b99d880ec681799c0cf30e8886371da9"),
+    )
+    let mut out: Bytes = list.new()
+    substrate.blake2_128_concat(b"Alice", mut out)
+    assert(out == support.hex("eba1b1d4f2a66203ee8b552b08ca3f9c416c696365"))
+    let mut empty: Bytes = list.new()
+    substrate.blake2_128_concat(b"", mut empty)
+    assert(empty == support.hex("cae66941d9efbd404e4d88758ea67670"))
+    let long = support.pattern(200, 9)
+    let mut long_out: Bytes = list.new()
+    substrate.blake2_128_concat(long, mut long_out)
+    assert(support.slice(long_out, 0, 16) == support.hex("39f32a429ce3c6b5463cc60b310cac72"))
+    assert(support.slice(long_out, 16, 216) == long)
+    let mut twox: Bytes = list.new()
+    substrate.twox_64_concat(b"Alice", mut twox)
+    assert(
+        support.slice(twox, 0, 8) == support.slice(support.bytes32(xxhash.twox256(b"Alice")), 0, 8),
+    )
+    assert(support.slice(twox, 8, 13) == b"Alice")
+    Ok(())
+}

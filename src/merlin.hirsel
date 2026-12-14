@@ -1,0 +1,36 @@
+pub opaque type Transcript {
+    strobe: strobe.Strobe
+}
+
+fn length(n: u64) -> Inline[u8, 4] noalloc {
+    let mut out: Inline[u8, 4] = [0; 4]
+    let small: u32 = option.unwrap(int.try_narrow(n))
+    inline.set_word_le(mut out, 0, small)
+    out
+}
+
+pub fn new(label: Bytes) -> Transcript {
+    let mut t = Transcript(strobe: strobe.new(b"Merlin v1.0"))
+    append_message(mut t, b"dom-sep", label)
+    t
+}
+
+pub fn append_message(mut t: Transcript, label: Bytes, message: Bytes) noalloc {
+    let n = length(list.len(message))
+    strobe.meta_ad(mut t.strobe, label, false)
+    strobe.meta_ad(mut t.strobe, bytebuf.view_inline(n, 0, 4), true)
+    strobe.ad(mut t.strobe, message, false)
+}
+
+pub fn append_u64(mut t: Transcript, label: Bytes, x: u64) noalloc {
+    let mut b: Inline[u8, 8] = [0; 8]
+    inline.set_word_le(mut b, 0, x)
+    append_message(mut t, label, bytebuf.view_inline(b, 0, 8))
+}
+
+pub fn challenge_bytes(mut t: Transcript, label: Bytes, n: u64, mut out: Bytes) {
+    let size = length(n)
+    strobe.meta_ad(mut t.strobe, label, false)
+    strobe.meta_ad(mut t.strobe, bytebuf.view_inline(size, 0, 4), true)
+    strobe.prf(mut t.strobe, n, false, mut out)
+}

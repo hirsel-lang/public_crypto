@@ -1,0 +1,35 @@
+@test
+fn merlin_simple_protocol() -> Result[(), ()] {
+    let mut t = merlin.new(b"test protocol")
+    merlin.append_message(mut t, b"some label", b"some data")
+    let mut c: Bytes = list.new()
+    merlin.challenge_bytes(mut t, b"challenge", 32, mut c)
+    assert(c == support.hex("d5a21972d0d5fe320c0d263fac7fffb8145aa640af6e9bca177c03c7efcf0615"))
+    Ok(())
+}
+
+@test
+fn merlin_crosses_blocks() -> Result[(), ()] {
+    let mut t = merlin.new(b"long")
+    merlin.append_message(mut t, b"m1", support.pattern(300, 1))
+    merlin.append_message(mut t, b"", b"")
+    merlin.append_u64(mut t, b"n", 0x0102030405060708)
+    let mut first: Bytes = list.new()
+    merlin.challenge_bytes(mut t, b"c1", 200, mut first)
+    merlin.append_message(mut t, b"m2", support.pattern(166, 2))
+    let mut second: Bytes = list.new()
+    merlin.challenge_bytes(mut t, b"c2", 64, mut second)
+    assert(
+        first
+            == support.hex(
+                "18f7bfa5aa1cc0ae3e0541dacb5844e88c972a3c204c097b56261110df946cd7908748bbed2b239fb5c0d7e39821c0cf7e7ac714301c519202fdb54a5bb8d3a53f18ba50d587f2803dad3db422339f3e1da7555610bd4c9c0c63492498162c7b8967228da6d860e57dcb5f70dcaeda7fe98b2e37cb708fc25565c247d5abee00b01b7475f845f67076586ac44f6b99a69acba2735cdc68aefc2b2a43b533b18552156e6b0b582d41e21f011efc10c35834af961a68a0c46d91cf3eca000588d280332010f323865b",
+            ),
+    )
+    assert(
+        second
+            == support.hex(
+                "df4ee13e4d36653e747200be4cdfb8a26f67dba88dd463a1f23bd107c47b1e98da44c2251881f60d0c949a7c6d5cd1118829b51da59dbcebe8b73e6a87fc8d13",
+            ),
+    )
+    Ok(())
+}

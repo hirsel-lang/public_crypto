@@ -1,0 +1,253 @@
+pub opaque type Point {
+    x: field25519.Fe,
+    y: field25519.Fe,
+    z: field25519.Fe,
+    t: field25519.Fe
+}
+
+const D: field25519.Fe = field25519.Fe(
+    w: [0x75eb4dca135978a3, 0x00700a4d4141d8ab, 0x8cc740797779e898, 0x52036cee2b6ffe73],
+)
+
+const D2: field25519.Fe = field25519.Fe(
+    w: [0xebd69b9426b2f159, 0x00e0149a8283b156, 0x198e80f2eef3d130, 0x2406d9dc56dffce7],
+)
+
+const SQRT_AD_MINUS_ONE: field25519.Fe = field25519.Fe(
+    w: [0x7e97f6a0497b2e1b, 0xaf9d8e0c1b7854bd, 0x0f3cfcc931f5d1fd, 0x376931bf2b8348ac],
+)
+
+const INVSQRT_A_MINUS_D: field25519.Fe = field25519.Fe(
+    w: [0x99c8fdaa805d40ea, 0x9d2f16175a4172be, 0x16c27b91fe01d840, 0x786c8905cfaffca2],
+)
+
+const ONE_MINUS_D_SQ: field25519.Fe = field25519.Fe(
+    w: [0xe27c09c1945fc176, 0x2c81a138cd5e350f, 0x9994abddbe70dfe4, 0x029072a8b2b3e0d7],
+)
+
+const D_MINUS_ONE_SQ: field25519.Fe = field25519.Fe(
+    w: [0x31ad5aaa44ed4d20, 0xd29e4a2cb01e1999, 0x4cdcd32f529b4eeb, 0x5968b37af66c2241],
+)
+
+pub const IDENTITY: Point = Point(
+    x: field25519.ZERO,
+    y: field25519.ONE,
+    z: field25519.ONE,
+    t: field25519.ZERO,
+)
+
+pub const BASEPOINT: Point = Point(
+    x: field25519.Fe(
+        w: [0xc9562d608f25d51a, 0x692cc7609525a7b2, 0xc0a4e231fdd6dc5c, 0x216936d3cd6e53fe],
+    ),
+    y: field25519.Fe(
+        w: [0x6666666666666658, 0x6666666666666666, 0x6666666666666666, 0x6666666666666666],
+    ),
+    z: field25519.ONE,
+    t: field25519.Fe(
+        w: [0x6dde8ab3a5b7dda3, 0x20f09f80775152f5, 0x66ea4e8e64abe37d, 0x67875f0fd78b7665],
+    ),
+)
+
+pub fn decode(data: Bytes) -> Option[Point] noalloc {
+    if list.len(data) != 32 {
+        return None
+    }
+    let s = field25519.decode(data, 0)
+    if !field25519.is_canonical(s) || field25519.is_negative(s) {
+        return None
+    }
+    let ss = field25519.square(s)
+    let u1 = field25519.sub(field25519.ONE, ss)
+    let u2 = field25519.add(field25519.ONE, ss)
+    let u2_sqr = field25519.square(u2)
+    let v = field25519.sub(field25519.neg(field25519.mul(D, field25519.square(u1))), u2_sqr)
+    let (was_square, invsqrt) = field25519.sqrt_ratio_m1(field25519.ONE, field25519.mul(v, u2_sqr))
+    let den_x = field25519.mul(invsqrt, u2)
+    let den_y = field25519.mul(field25519.mul(invsqrt, den_x), v)
+    let x = field25519.abs(field25519.mul(field25519.add(s, s), den_x))
+    let y = field25519.mul(u1, den_y)
+    let t = field25519.mul(x, y)
+    if !was_square || field25519.is_negative(t) || field25519.is_zero(y) {
+        return None
+    }
+    Some(Point(x: x, y: y, z: field25519.ONE, t: t))
+}
+
+pub fn encode(p: Point) -> Inline[u8, 32] noalloc {
+    let u1 = field25519.mul(field25519.add(p.z, p.y), field25519.sub(p.z, p.y))
+    let u2 = field25519.mul(p.x, p.y)
+    let (
+        _,
+        invsqrt,
+    ) = field25519.sqrt_ratio_m1(field25519.ONE, field25519.mul(u1, field25519.square(u2)))
+    let den1 = field25519.mul(invsqrt, u1)
+    let den2 = field25519.mul(invsqrt, u2)
+    let z_inv = field25519.mul(field25519.mul(den1, den2), p.t)
+    let rotate = field25519.is_negative(field25519.mul(p.t, z_inv))
+    let x = if rotate {
+        field25519.mul(p.y, field25519.SQRT_M1)
+    } else {
+        p.x
+    }
+    let mut y = if rotate {
+        field25519.mul(p.x, field25519.SQRT_M1)
+    } else {
+        p.y
+    }
+    let den_inv = if rotate {
+        field25519.mul(den1, INVSQRT_A_MINUS_D)
+    } else {
+        den2
+    }
+    if field25519.is_negative(field25519.mul(x, z_inv)) {
+        y = field25519.neg(y)
+    }
+    field25519.encode(field25519.abs(field25519.mul(den_inv, field25519.sub(p.z, y))))
+}
+
+pub fn equal(a: Point, b: Point) -> bool noalloc {
+    field25519.equal(field25519.mul(a.x, b.y), field25519.mul(a.y, b.x))
+        || field25519.equal(field25519.mul(a.y, b.y), field25519.mul(a.x, b.x))
+}
+
+pub fn add(a: Point, b: Point) -> Point noalloc {
+    let pa = field25519.mul(field25519.sub(a.y, a.x), field25519.sub(b.y, b.x))
+    let pb = field25519.mul(field25519.add(a.y, a.x), field25519.add(b.y, b.x))
+    let pc = field25519.mul(field25519.mul(a.t, D2), b.t)
+    let zz = field25519.mul(a.z, b.z)
+    let pd = field25519.add(zz, zz)
+    let e = field25519.sub(pb, pa)
+    let f = field25519.sub(pd, pc)
+    let g = field25519.add(pd, pc)
+    let h = field25519.add(pb, pa)
+    Point(
+        x: field25519.mul(e, f),
+        y: field25519.mul(g, h),
+        z: field25519.mul(f, g),
+        t: field25519.mul(e, h),
+    )
+}
+
+pub fn double(a: Point) -> Point noalloc {
+    let xx = field25519.square(a.x)
+    let yy = field25519.square(a.y)
+    let zz = field25519.square(a.z)
+    let c = field25519.add(zz, zz)
+    let e = field25519.sub(field25519.sub(field25519.square(field25519.add(a.x, a.y)), xx), yy)
+    let g = field25519.sub(yy, xx)
+    let f = field25519.sub(g, c)
+    let h = field25519.neg(field25519.add(xx, yy))
+    Point(
+        x: field25519.mul(e, f),
+        y: field25519.mul(g, h),
+        z: field25519.mul(f, g),
+        t: field25519.mul(e, h),
+    )
+}
+
+pub fn neg(a: Point) -> Point noalloc {
+    Point(x: field25519.neg(a.x), y: a.y, z: a.z, t: field25519.neg(a.t))
+}
+
+pub fn sub(a: Point, b: Point) -> Point noalloc {
+    add(a, neg(b))
+}
+
+fn table(p: Point) -> Inline[Point, 16] noalloc {
+    let mut out: Inline[Point, 16] = [IDENTITY; 16]
+    out[1] = p
+    for i in 2u64 .. 16 {
+        out[i] = add(out[i - 1], p)
+    }
+    out
+}
+
+// Variable time: callers pass public scalars and points only.
+pub fn mul(s: scalar25519.Scalar, p: Point) -> Point noalloc {
+    let tab = table(p)
+    let mut acc = IDENTITY
+    let mut i = 64u64
+    while i > 0 {
+        i -= 1
+        acc = double(double(double(double(acc))))
+        let k = scalar25519.nibble(s, i)
+        if k != 0 {
+            acc = add(acc, tab[k])
+        }
+    }
+    acc
+}
+
+pub fn mul_base(s: scalar25519.Scalar) -> Point noalloc {
+    mul(s, BASEPOINT)
+}
+
+pub fn multiscalar_mul(scalars: List[scalar25519.Scalar], points: List[Point]) -> Point {
+    let n = list.len(scalars)
+    assert(n == list.len(points))
+    let mut tabs: List[Inline[Point, 16]] = list.with_capacity(n)
+    for j in 0u64 .. n {
+        list.push(mut tabs, table(points[j]))
+    }
+    let mut acc = IDENTITY
+    let mut i = 64u64
+    while i > 0 {
+        i -= 1
+        acc = double(double(double(double(acc))))
+        for j in 0u64 .. n {
+            let k = scalar25519.nibble(scalars[j], i)
+            if k != 0 {
+                acc = add(acc, tabs[j][k])
+            }
+        }
+    }
+    acc
+}
+
+fn elligator(t: field25519.Fe) -> Point noalloc {
+    let r = field25519.mul(field25519.SQRT_M1, field25519.square(t))
+    let u = field25519.mul(field25519.add(r, field25519.ONE), ONE_MINUS_D_SQ)
+    let v = field25519.mul(
+        field25519.sub(field25519.neg(field25519.ONE), field25519.mul(r, D)),
+        field25519.add(r, D),
+    )
+    let (was_square, root) = field25519.sqrt_ratio_m1(u, v)
+    let s = if was_square {
+        root
+    } else {
+        field25519.neg(field25519.abs(field25519.mul(root, t)))
+    }
+    let c = if was_square {
+        field25519.neg(field25519.ONE)
+    } else {
+        r
+    }
+    let n = field25519.sub(
+        field25519.mul(field25519.mul(c, field25519.sub(r, field25519.ONE)), D_MINUS_ONE_SQ),
+        v,
+    )
+    let w0 = field25519.mul(field25519.add(s, s), v)
+    let w1 = field25519.mul(n, SQRT_AD_MINUS_ONE)
+    let ss = field25519.square(s)
+    let w2 = field25519.sub(field25519.ONE, ss)
+    let w3 = field25519.add(field25519.ONE, ss)
+    Point(
+        x: field25519.mul(w0, w3),
+        y: field25519.mul(w2, w1),
+        z: field25519.mul(w1, w3),
+        t: field25519.mul(w0, w2),
+    )
+}
+
+fn half(data: Bytes, at: u64) -> field25519.Fe noalloc {
+    let f = field25519.decode(data, at)
+    field25519.words(f.w[0], f.w[1], f.w[2], f.w[3] & 0x7fffffffffffffff)
+}
+
+pub fn from_uniform_bytes(data: Bytes) -> Option[Point] noalloc {
+    if list.len(data) != 64 {
+        return None
+    }
+    Some(add(elligator(half(data, 0)), elligator(half(data, 32))))
+}

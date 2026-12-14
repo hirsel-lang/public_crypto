@@ -1,0 +1,247 @@
+// Elements of GF(2^255 - 19) as four little-endian limbs below 2^256, reduced to the
+// canonical residue only when encoded or compared.
+pkg type Fe {
+    w: Inline[u64, 4]
+}
+
+pkg const ZERO: Fe = Fe(w: [0, 0, 0, 0])
+
+pkg const ONE: Fe = Fe(w: [1, 0, 0, 0])
+
+const P: Fe = Fe(
+    w: [0xffffffffffffffed, 0xffffffffffffffff, 0xffffffffffffffff, 0x7fffffffffffffff],
+)
+
+pkg const SQRT_M1: Fe = Fe(
+    w: [0xc4ee1b274a0ea0b0, 0x2f431806ad2fe478, 0x2b4d00993dfbd7a7, 0x2b8324804fc1df0b],
+)
+
+pkg fn words(a: u64, b: u64, c: u64, d: u64) -> Fe noalloc {
+    Fe(w: [a, b, c, d])
+}
+
+fn fold(mut w: Inline[u64, 4], top: u64) noalloc {
+    let (h, l) = int.mul_wide(top, 38)
+    let (w0, c0) = int.add_carry(w[0], l, false)
+    let (w1, c1) = int.add_carry(w[1], h, c0)
+    let (w2, c2) = int.add_carry(w[2], 0, c1)
+    let (w3, c3) = int.add_carry(w[3], 0, c2)
+    w[0] = w0
+    w[1] = w1
+    w[2] = w2
+    w[3] = w3
+    if c3 {
+        w[0] = int.wrapping_add(w[0], 38)
+    }
+}
+
+pkg fn add(a: Fe, b: Fe) -> Fe noalloc {
+    let mut w: Inline[u64, 4] = [0; 4]
+    let mut carry = false
+    for i in 0u64 .. 4 {
+        let (x, c) = int.add_carry(a.w[i], b.w[i], carry)
+        w[i] = x
+        carry = c
+    }
+    fold(
+        mut w,
+        if carry {
+            1
+        } else {
+            0
+        },
+    )
+    Fe(w: w)
+}
+
+pkg fn sub(a: Fe, b: Fe) -> Fe noalloc {
+    let mut w: Inline[u64, 4] = [0; 4]
+    let mut borrow = false
+    for i in 0u64 .. 4 {
+        let (x, c) = int.sub_borrow(a.w[i], b.w[i], borrow)
+        w[i] = x
+        borrow = c
+    }
+    if borrow {
+        borrow = false
+        let (x0, c0) = int.sub_borrow(w[0], 38, false)
+        w[0] = x0
+        borrow = c0
+        for i in 1u64 .. 4 {
+            let (x, c) = int.sub_borrow(w[i], 0, borrow)
+            w[i] = x
+            borrow = c
+        }
+        if borrow {
+            w[0] = int.wrapping_sub(w[0], 38)
+        }
+    }
+    Fe(w: w)
+}
+
+pkg fn neg(a: Fe) -> Fe noalloc {
+    sub(ZERO, a)
+}
+
+pkg fn mul(a: Fe, b: Fe) -> Fe noalloc {
+    let mut t: Inline[u64, 8] = [0; 8]
+    for i in 0u64 .. 4 {
+        let mut carry = 0u64
+        for j in 0u64 .. 4 {
+            let (h, l) = int.mul_wide(a.w[i], b.w[j])
+            let (s0, c0) = int.add_carry(t[i + j], l, false)
+            let (s1, c1) = int.add_carry(s0, carry, false)
+            t[i + j] = s1
+            carry = h
+                + (
+                    if c0 {
+                        1
+                    } else {
+                        0
+                    }
+                )
+                + (
+                    if c1 {
+                        1
+                    } else {
+                        0
+                    }
+                )
+        }
+        t[i + 4] = carry
+    }
+    let mut w: Inline[u64, 4] = [0; 4]
+    let mut top = 0u64
+    for i in 0u64 .. 4 {
+        let (h, l) = int.mul_wide(t[4 + i], 38)
+        let (s0, c0) = int.add_carry(t[i], l, false)
+        let (s1, c1) = int.add_carry(s0, top, false)
+        w[i] = s1
+        top = h
+            + (
+                if c0 {
+                    1
+                } else {
+                    0
+                }
+            )
+            + (
+                if c1 {
+                    1
+                } else {
+                    0
+                }
+            )
+    }
+    fold(mut w, top)
+    Fe(w: w)
+}
+
+pkg fn square(a: Fe) -> Fe noalloc {
+    mul(a, a)
+}
+
+fn squares(a: Fe, n: u64) -> Fe noalloc {
+    let mut x = a
+    for _ in 0u64 .. n {
+        x = mul(x, x)
+    }
+    x
+}
+
+fn chain(z: Fe) -> (Fe, Fe) noalloc {
+    let z2 = square(z)
+    let z9 = mul(z, squares(z2, 2))
+    let z11 = mul(z2, z9)
+    let z5 = mul(z9, square(z11))
+    let z10 = mul(squares(z5, 5), z5)
+    let z20 = mul(squares(z10, 10), z10)
+    let z40 = mul(squares(z20, 20), z20)
+    let z50 = mul(squares(z40, 10), z10)
+    let z100 = mul(squares(z50, 50), z50)
+    let z200 = mul(squares(z100, 100), z100)
+    let z250 = mul(squares(z200, 50), z50)
+    (z250, z11)
+}
+
+pkg fn invert(z: Fe) -> Fe noalloc {
+    let (z250, z11) = chain(z)
+    mul(squares(z250, 5), z11)
+}
+
+fn pow_p58(z: Fe) -> Fe noalloc {
+    let (z250, _) = chain(z)
+    mul(squares(z250, 2), z)
+}
+
+pkg fn canonical(a: Fe) -> Fe noalloc {
+    let mut x = a
+    for _ in 0u64 .. 2 {
+        let mut w: Inline[u64, 4] = [0; 4]
+        let mut borrow = false
+        for i in 0u64 .. 4 {
+            let (d, c) = int.sub_borrow(x.w[i], P.w[i], borrow)
+            w[i] = d
+            borrow = c
+        }
+        if !borrow {
+            x = Fe(w: w)
+        }
+    }
+    x
+}
+
+pkg fn equal(a: Fe, b: Fe) -> bool noalloc {
+    canonical(a).w == canonical(b).w
+}
+
+pkg fn is_zero(a: Fe) -> bool noalloc {
+    canonical(a).w == ZERO.w
+}
+
+pkg fn is_negative(a: Fe) -> bool noalloc {
+    (canonical(a).w[0] & 1) == 1
+}
+
+pkg fn abs(a: Fe) -> Fe noalloc {
+    if is_negative(a) {
+        neg(a)
+    } else {
+        a
+    }
+}
+
+pkg fn decode(data: Bytes, at: u64) -> Fe noalloc {
+    let mut w: Inline[u64, 4] = [0; 4]
+    for i in 0u64 .. 4 {
+        w[i] = list.word_le(data, at + i * 8)
+    }
+    Fe(w: w)
+}
+
+pkg fn is_canonical(a: Fe) -> bool noalloc {
+    canonical(a).w == a.w
+}
+
+pkg fn encode(a: Fe) -> Inline[u8, 32] noalloc {
+    let c = canonical(a)
+    let mut out: Inline[u8, 32] = [0; 32]
+    for i in 0u64 .. 4 {
+        inline.set_word_le(mut out, i * 8, c.w[i])
+    }
+    out
+}
+
+pkg fn sqrt_ratio_m1(u: Fe, v: Fe) -> (bool, Fe) noalloc {
+    let v3 = mul(square(v), v)
+    let v7 = mul(square(v3), v)
+    let mut r = mul(mul(u, v3), pow_p58(mul(u, v7)))
+    let check = mul(v, square(r))
+    let correct = equal(check, u)
+    let flipped = equal(check, neg(u))
+    let flipped_i = equal(check, mul(neg(u), SQRT_M1))
+    if flipped || flipped_i {
+        r = mul(r, SQRT_M1)
+    }
+    (correct || flipped, abs(r))
+}

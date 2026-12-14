@@ -1,0 +1,26 @@
+pkg_v1.Package(
+    name: "hirsel.ai/public_crypto",
+    version: "0.1.0",
+    min_hirsel: "0.5.1",
+    description: Some("Public hashing, Merlin transcripts, ristretto255 and sr25519 verification."),
+    charge: ChargeV1,
+    sources: [
+        ("src/xxhash.hirsel", "xxhash"),
+        ("src/blake2b.hirsel", "blake2b"),
+        ("src/keccak.hirsel", "keccak"),
+        ("src/strobe.hirsel", "strobe"),
+        ("src/merlin.hirsel", "merlin"),
+        ("src/field25519.hirsel", "field25519"),
+        ("src/scalar25519.hirsel", "scalar25519"),
+        ("src/ristretto255.hirsel", "ristretto255"),
+        ("src/sr25519.hirsel", "sr25519"),
+        ("src/substrate.hirsel", "substrate"),
+    ],
+    dependencies: [("std", Toolchain(package: "std", major: 1, authority: []))],
+    tests: Some(Tests(
+        sources: [("tests/support.hirsel", "support"), ("tests/hashes.hirsel", "hashes"), ("tests/transcripts.hirsel", "transcripts"), ("tests/ristretto.hirsel", "ristretto"), ("tests/signatures.hirsel", "signatures")],
+        root_limit: Some(16777216),
+        grants: [],
+        runs: [],
+    )),
+)

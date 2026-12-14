@@ -1,0 +1,46 @@
+pub fn pattern(n: u64, seed: u8) -> Bytes {
+    let mut out: Bytes = list.with_capacity(n)
+    for i in 0u64 .. n {
+        let b: u8 = int.truncate(i * 31)
+        list.push(mut out, int.wrapping_add(b, seed))
+    }
+    out
+}
+
+pub fn hex(s: String) -> Bytes {
+    let mut out: Bytes = list.new()
+    assert(std.hex.decode(mut out, string.as_bytes(s)))
+    out
+}
+
+pub fn prefix(d: Inline[u8, 64], n: u64) -> Bytes {
+    let mut out: Bytes = list.with_capacity(n)
+    for i in 0u64 .. n {
+        list.push(mut out, d[i])
+    }
+    out
+}
+
+pub fn bytes32(d: Inline[u8, 32]) -> Bytes {
+    let mut out: Bytes = list.with_capacity(32)
+    for i in 0u64 .. 32 {
+        list.push(mut out, d[i])
+    }
+    out
+}
+
+pub fn slice(b: Bytes, lo: u64, hi: u64) -> Bytes {
+    let mut out: Bytes = list.with_capacity(hi - lo)
+    for i in lo .. hi {
+        list.push(mut out, b[i])
+    }
+    out
+}
+
+pub fn wide(b: Bytes) -> Inline[u8, 64] {
+    let mut out: Inline[u8, 64] = [0; 64]
+    for i in 0u64 .. 64 {
+        out[i] = b[i]
+    }
+    out
+}

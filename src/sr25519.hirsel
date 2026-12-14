@@ -1,0 +1,70 @@
+pub fn signing_transcript(context: Bytes, message: Bytes) -> merlin.Transcript {
+    let mut t = merlin.new(b"SigningContext")
+    merlin.append_message(mut t, b"", context)
+    merlin.append_message(mut t, b"sign-bytes", message)
+    t
+}
+
+pkg fn challenge(mut t: merlin.Transcript, label: Bytes) -> scalar25519.Scalar {
+    let mut c: Bytes = list.with_capacity(64)
+    merlin.challenge_bytes(mut t, label, 64, mut c)
+    let mut wide: Inline[u8, 64] = [0; 64]
+    for i in 0u64 .. 64 {
+        wide[i] = c[i]
+    }
+    scalar25519.from_wide(wide)
+}
+
+pkg fn split(signature: Bytes) -> (Bytes, Bytes) {
+    let mut r: Bytes = list.with_capacity(32)
+    let mut s: Bytes = list.with_capacity(32)
+    for i in 0u64 .. 32 {
+        list.push(mut r, signature[i])
+        list.push(mut s, signature[32 + i])
+    }
+    s[31] &= 0x7f
+    (r, s)
+}
+
+// Accepts iff [s]B - [k]A encodes to the committed R; R itself is never decoded.
+pkg fn check(
+    public: ristretto255.Point,
+    k: scalar25519.Scalar,
+    s: scalar25519.Scalar,
+    r: Bytes,
+) -> bool {
+    let commitment = ristretto255.multiscalar_mul(
+        [s, scalar25519.neg(k)],
+        [ristretto255.BASEPOINT, public],
+    )
+    let mut got: Bytes = list.with_capacity(32)
+    let e = ristretto255.encode(commitment)
+    for i in 0u64 .. 32 {
+        list.push(mut got, e[i])
+    }
+    got == r
+}
+
+pub fn verify_transcript(public: Bytes, transcript: merlin.Transcript, signature: Bytes) -> bool {
+    if list.len(signature) != 64 || (signature[63] & 0x80) == 0 {
+        return false
+    }
+    let (r, s_bytes) = split(signature)
+    let s = match scalar25519.from_canonical(s_bytes) {
+        Some(x) => x,
+        None => return false,
+    }
+    let a = match ristretto255.decode(public) {
+        Some(p) => p,
+        None => return false,
+    }
+    let mut t = transcript
+    merlin.append_message(mut t, b"proto-name", b"Schnorr-sig")
+    merlin.append_message(mut t, b"sign:pk", public)
+    merlin.append_message(mut t, b"sign:R", r)
+    check(a, challenge(mut t, b"sign:c"), s, r)
+}
+
+pub fn verify(public: Bytes, context: Bytes, message: Bytes, signature: Bytes) -> bool {
+    verify_transcript(public, signing_transcript(context, message), signature)
+}

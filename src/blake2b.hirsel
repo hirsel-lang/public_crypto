@@ -1,0 +1,347 @@
+const IV: Inline[
+    u64,
+    8,
+] = [
+    0x6a09e667f3bcc908,
+    0xbb67ae8584caa73b,
+    0x3c6ef372fe94f82b,
+    0xa54ff53a5f1d36f1,
+    0x510e527fade682d1,
+    0x9b05688c2b3e6c1f,
+    0x1f83d9abfb41bd6b,
+    0x5be0cd19137e2179,
+]
+
+const SIGMA: Inline[
+    u8,
+    160,
+] = [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    14,
+    10,
+    4,
+    8,
+    9,
+    15,
+    13,
+    6,
+    1,
+    12,
+    0,
+    2,
+    11,
+    7,
+    5,
+    3,
+    11,
+    8,
+    12,
+    0,
+    5,
+    2,
+    15,
+    13,
+    10,
+    14,
+    3,
+    6,
+    7,
+    1,
+    9,
+    4,
+    7,
+    9,
+    3,
+    1,
+    13,
+    12,
+    11,
+    14,
+    2,
+    6,
+    5,
+    10,
+    4,
+    0,
+    15,
+    8,
+    9,
+    0,
+    5,
+    7,
+    2,
+    4,
+    10,
+    15,
+    14,
+    1,
+    11,
+    12,
+    6,
+    8,
+    3,
+    13,
+    2,
+    12,
+    6,
+    10,
+    0,
+    11,
+    8,
+    3,
+    4,
+    13,
+    7,
+    5,
+    15,
+    14,
+    1,
+    9,
+    12,
+    5,
+    1,
+    15,
+    14,
+    13,
+    4,
+    10,
+    0,
+    7,
+    6,
+    3,
+    9,
+    2,
+    8,
+    11,
+    13,
+    11,
+    7,
+    14,
+    12,
+    1,
+    3,
+    9,
+    5,
+    0,
+    15,
+    4,
+    8,
+    6,
+    2,
+    10,
+    6,
+    15,
+    14,
+    9,
+    11,
+    3,
+    0,
+    8,
+    12,
+    2,
+    13,
+    7,
+    1,
+    4,
+    10,
+    5,
+    10,
+    2,
+    8,
+    4,
+    7,
+    6,
+    1,
+    5,
+    15,
+    11,
+    9,
+    14,
+    3,
+    12,
+    13,
+    0,
+]
+
+pub type Error: key = Width | KeyLength
+
+pub opaque type State {
+    h: Inline[u64, 8],
+    buf: Inline[u8, 128],
+    used: u64,
+    low: u64,
+    high: u64,
+    width: u64
+}
+
+fn mix(mut v: Inline[u64, 16], a: u64, b: u64, c: u64, d: u64, x: u64, y: u64) noalloc {
+    v[a] = int.wrapping_add(int.wrapping_add(v[a], v[b]), x)
+    v[d] = int.rotate_right(v[d] ^ v[a], 32)
+    v[c] = int.wrapping_add(v[c], v[d])
+    v[b] = int.rotate_right(v[b] ^ v[c], 24)
+    v[a] = int.wrapping_add(int.wrapping_add(v[a], v[b]), y)
+    v[d] = int.rotate_right(v[d] ^ v[a], 16)
+    v[c] = int.wrapping_add(v[c], v[d])
+    v[b] = int.rotate_right(v[b] ^ v[c], 63)
+}
+
+fn count(mut s: State, n: u64) noalloc {
+    let (low, carry) = int.add_carry(s.low, n, false)
+    s.low = low
+    if carry {
+        s.high = int.wrapping_add(s.high, 1)
+    }
+}
+
+fn compress(mut s: State, m: Inline[u64, 16], last: bool) noalloc {
+    let mut v: Inline[u64, 16] = [0; 16]
+    for i in 0u64 .. 8 {
+        v[i] = s.h[i]
+        v[8 + i] = IV[i]
+    }
+    v[12] ^= s.low
+    v[13] ^= s.high
+    if last {
+        v[14] = ~v[14]
+    }
+    for r in 0u64 .. 12 {
+        let at = (r % 10) * 16
+        mix(mut v, 0, 4, 8, 12, m[SIGMA[at]], m[SIGMA[at + 1]])
+        mix(mut v, 1, 5, 9, 13, m[SIGMA[at + 2]], m[SIGMA[at + 3]])
+        mix(mut v, 2, 6, 10, 14, m[SIGMA[at + 4]], m[SIGMA[at + 5]])
+        mix(mut v, 3, 7, 11, 15, m[SIGMA[at + 6]], m[SIGMA[at + 7]])
+        mix(mut v, 0, 5, 10, 15, m[SIGMA[at + 8]], m[SIGMA[at + 9]])
+        mix(mut v, 1, 6, 11, 12, m[SIGMA[at + 10]], m[SIGMA[at + 11]])
+        mix(mut v, 2, 7, 8, 13, m[SIGMA[at + 12]], m[SIGMA[at + 13]])
+        mix(mut v, 3, 4, 9, 14, m[SIGMA[at + 14]], m[SIGMA[at + 15]])
+    }
+    for i in 0u64 .. 8 {
+        s.h[i] ^= v[i] ^ v[8 + i]
+    }
+}
+
+fn buffered(mut s: State, last: bool) noalloc {
+    let mut m: Inline[u64, 16] = [0; 16]
+    for i in 0u64 .. 16 {
+        m[i] = inline.word_le(s.buf, i * 8)
+    }
+    compress(mut s, m, last)
+}
+
+pkg fn fresh(width: u64, key: Bytes) -> State noalloc {
+    let n = list.len(key)
+    let mut h = IV
+    h[0] ^= 0x01010000 | (n << 8) | width
+    let mut s = State(h: h, buf: [0; 128], used: 0, low: 0, high: 0, width: width)
+    if n > 0 {
+        for i in 0u64 .. n {
+            s.buf[i] = key[i]
+        }
+        s.used = 128
+    }
+    s
+}
+
+pub fn start(width: u64) -> Result[State, Error] noalloc {
+    start_keyed(width, b"")
+}
+
+pub fn start_keyed(width: u64, key: Bytes) -> Result[State, Error] noalloc {
+    if width == 0 || width > 64 {
+        return Error(Width)
+    }
+    if list.len(key) > 64 {
+        return Error(KeyLength)
+    }
+    Ok(fresh(width, key))
+}
+
+pub fn width(s: State) -> u64 noalloc {
+    s.width
+}
+
+pub fn update(mut s: State, input: Bytes) noalloc {
+    let n = list.len(input)
+    let mut at = 0u64
+    while at < n {
+        if s.used == 128 {
+            count(mut s, 128)
+            buffered(mut s, false)
+            s.used = 0
+        }
+        if s.used == 0 && n - at > 128 {
+            let mut m: Inline[u64, 16] = [0; 16]
+            for i in 0u64 .. 16 {
+                m[i] = list.word_le(input, at + i * 8)
+            }
+            count(mut s, 128)
+            compress(mut s, m, false)
+            at += 128
+        } else {
+            while at < n && s.used < 128 {
+                s.buf[s.used] = input[at]
+                s.used += 1
+                at += 1
+            }
+        }
+    }
+}
+
+pub fn finish(s: State) -> Inline[u8, 64] noalloc {
+    let mut t = s
+    for i in t.used .. 128u64 {
+        t.buf[i] = 0
+    }
+    count(mut t, t.used)
+    buffered(mut t, true)
+    let mut out: Inline[u8, 64] = [0; 64]
+    for i in 0u64 .. 8 {
+        inline.set_word_le(mut out, i * 8, t.h[i])
+    }
+    for i in t.width .. 64u64 {
+        out[i] = 0
+    }
+    out
+}
+
+pub fn hash(width: u64, key: Bytes, input: Bytes, mut out: Bytes) -> Result[(), Error] {
+    let mut s = start_keyed(width, key)?
+    update(mut s, input)
+    let digest = finish(s)
+    for i in 0u64 .. width {
+        list.push(mut out, digest[i])
+    }
+    Ok(())
+}
+
+pub fn hash256(input: Bytes) -> Inline[u8, 32] noalloc {
+    let mut s = fresh(32, b"")
+    update(mut s, input)
+    let digest = finish(s)
+    let mut out: Inline[u8, 32] = [0; 32]
+    for i in 0u64 .. 32 {
+        out[i] = digest[i]
+    }
+    out
+}
+
+pub fn hash512(input: Bytes) -> Inline[u8, 64] noalloc {
+    let mut s = fresh(64, b"")
+    update(mut s, input)
+    finish(s)
+}

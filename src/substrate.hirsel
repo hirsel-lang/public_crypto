@@ -1,0 +1,82 @@
+// Signature rules of the public Substrate SDK, named by the host API version that
+// introduced them. Callers choose one; nothing falls back from V2 to V1.
+pub type Sr25519Rule: key = HostV1 | HostV2
+
+pub fn context() -> Bytes {
+    b"substrate"
+}
+
+pub fn verify_sr25519(rule: Sr25519Rule, public: Bytes, message: Bytes, signature: Bytes) -> bool {
+    match rule {
+        HostV2 => sr25519.verify(public, context(), message, signature),
+        HostV1 => verify_v1(public, message, signature),
+    }
+}
+
+// HostV1 keeps V2 for marked signatures with a canonical s, and otherwise checks the
+// unmarked signature under the pre-audit transcript.
+fn verify_v1(public: Bytes, message: Bytes, signature: Bytes) -> bool {
+    if list.len(signature) != 64 {
+        return false
+    }
+    let (r, s_bytes) = sr25519.split(signature)
+    let s = match scalar25519.from_canonical(s_bytes) {
+        Some(x) => x,
+        None => return false,
+    }
+    if (signature[63] & 0x80) != 0 {
+        return sr25519.verify(public, context(), message, signature)
+    }
+    let a = match ristretto255.decode(public) {
+        Some(p) => p,
+        None => return false,
+    }
+    let mut t = merlin.new(context())
+    merlin.append_message(mut t, b"sign-bytes", message)
+    merlin.append_message(mut t, b"proto-name", b"Schnorr-sig")
+    merlin.append_message(mut t, b"pk", public)
+    merlin.append_message(mut t, b"no", r)
+    sr25519.check(a, sr25519.challenge(mut t, b""), s, r)
+}
+
+pub fn blake2_128(input: Bytes) -> Inline[u8, 16] noalloc {
+    let mut s = blake2b.fresh(16, b"")
+    blake2b.update(mut s, input)
+    let d = blake2b.finish(s)
+    let mut out: Inline[u8, 16] = [0; 16]
+    for i in 0u64 .. 16 {
+        out[i] = d[i]
+    }
+    out
+}
+
+pub fn blake2_256(input: Bytes) -> Inline[u8, 32] noalloc {
+    blake2b.hash256(input)
+}
+
+pub fn blake2_128_concat(input: Bytes, mut out: Bytes) {
+    let d = blake2_128(input)
+    for i in 0u64 .. 16 {
+        list.push(mut out, d[i])
+    }
+    list.extend(mut out, input)
+}
+
+pub fn twox_64_concat(input: Bytes, mut out: Bytes) {
+    let d = xxhash.twox64(input)
+    for i in 0u64 .. 8 {
+        list.push(mut out, d[i])
+    }
+    list.extend(mut out, input)
+}
+
+pub fn storage_prefix(pallet: Bytes, item: Bytes) -> Inline[u8, 32] noalloc {
+    let a = xxhash.twox128(pallet)
+    let b = xxhash.twox128(item)
+    let mut out: Inline[u8, 32] = [0; 32]
+    for i in 0u64 .. 16 {
+        out[i] = a[i]
+        out[16 + i] = b[i]
+    }
+    out
+}

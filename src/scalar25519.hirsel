@@ -1,0 +1,147 @@
+// Integers modulo l = 2^252 + 27742317777372353535851937790883648493, always canonical.
+pub opaque type Scalar {
+    w: Inline[u64, 4]
+}
+
+const L: Inline[u64, 4] = [0x5812631a5cf5d3ed, 0x14def9dea2f79cd6, 0, 0x1000000000000000]
+
+pub const ZERO: Scalar = Scalar(w: [0, 0, 0, 0])
+
+pub const ONE: Scalar = Scalar(w: [1, 0, 0, 0])
+
+fn minus_l(w: Inline[u64, 4]) -> (Inline[u64, 4], bool) noalloc {
+    let mut out: Inline[u64, 4] = [0; 4]
+    let mut borrow = false
+    for i in 0u64 .. 4 {
+        let (d, b) = int.sub_borrow(w[i], L[i], borrow)
+        out[i] = d
+        borrow = b
+    }
+    (out, borrow)
+}
+
+fn reduce_words(t: Inline[u64, 8]) -> Scalar noalloc {
+    let mut r: Inline[u64, 4] = [0; 4]
+    let mut i = 512u64
+    while i > 0 {
+        i -= 1
+        let bit = (t[i / 64] >> (i % 64)) & 1
+        r[3] = (r[3] << 1) | (r[2] >> 63)
+        r[2] = (r[2] << 1) | (r[1] >> 63)
+        r[1] = (r[1] << 1) | (r[0] >> 63)
+        r[0] = (r[0] << 1) | bit
+        let (d, borrow) = minus_l(r)
+        if !borrow {
+            r = d
+        }
+    }
+    Scalar(w: r)
+}
+
+pub fn from_canonical(data: Bytes) -> Option[Scalar] noalloc {
+    if list.len(data) != 32 {
+        return None
+    }
+    let mut w: Inline[u64, 4] = [0; 4]
+    for i in 0u64 .. 4 {
+        w[i] = list.word_le(data, i * 8)
+    }
+    let (_, borrow) = minus_l(w)
+    if borrow {
+        Some(Scalar(w: w))
+    } else {
+        None
+    }
+}
+
+pub fn from_wide(data: Inline[u8, 64]) -> Scalar noalloc {
+    let mut t: Inline[u64, 8] = [0; 8]
+    for i in 0u64 .. 8 {
+        t[i] = inline.word_le(data, i * 8)
+    }
+    reduce_words(t)
+}
+
+pub fn from_u64(x: u64) -> Scalar noalloc {
+    Scalar(w: [x, 0, 0, 0])
+}
+
+pub fn encode(s: Scalar) -> Inline[u8, 32] noalloc {
+    let mut out: Inline[u8, 32] = [0; 32]
+    for i in 0u64 .. 4 {
+        inline.set_word_le(mut out, i * 8, s.w[i])
+    }
+    out
+}
+
+pub fn add(a: Scalar, b: Scalar) -> Scalar noalloc {
+    let mut w: Inline[u64, 4] = [0; 4]
+    let mut carry = false
+    for i in 0u64 .. 4 {
+        let (x, c) = int.add_carry(a.w[i], b.w[i], carry)
+        w[i] = x
+        carry = c
+    }
+    let (d, borrow) = minus_l(w)
+    if borrow {
+        Scalar(w: w)
+    } else {
+        Scalar(w: d)
+    }
+}
+
+pub fn neg(a: Scalar) -> Scalar noalloc {
+    if a.w == ZERO.w {
+        return ZERO
+    }
+    let mut w: Inline[u64, 4] = [0; 4]
+    let mut borrow = false
+    for i in 0u64 .. 4 {
+        let (x, b) = int.sub_borrow(L[i], a.w[i], borrow)
+        w[i] = x
+        borrow = b
+    }
+    Scalar(w: w)
+}
+
+pub fn sub(a: Scalar, b: Scalar) -> Scalar noalloc {
+    add(a, neg(b))
+}
+
+pub fn mul(a: Scalar, b: Scalar) -> Scalar noalloc {
+    let mut t: Inline[u64, 8] = [0; 8]
+    for i in 0u64 .. 4 {
+        let mut carry = 0u64
+        for j in 0u64 .. 4 {
+            let (h, l) = int.mul_wide(a.w[i], b.w[j])
+            let (s0, c0) = int.add_carry(t[i + j], l, false)
+            let (s1, c1) = int.add_carry(s0, carry, false)
+            t[i + j] = s1
+            carry = h
+                + (
+                    if c0 {
+                        1
+                    } else {
+                        0
+                    }
+                )
+                + (
+                    if c1 {
+                        1
+                    } else {
+                        0
+                    }
+                )
+        }
+        t[i + 4] = carry
+    }
+    reduce_words(t)
+}
+
+pub fn equal(a: Scalar, b: Scalar) -> bool noalloc {
+    a.w == b.w
+}
+
+pkg fn nibble(s: Scalar, i: u64) -> u64 noalloc {
+    (s.w[i / 16] >> ((i % 16) * 4)) & 15
+}
