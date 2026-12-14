@@ -1,0 +1,128 @@
+const ROOT: String = "7c0f469d3bd340bae718203fa30ca071a5e37c751e891dbded837b213d45d91d"
+
+const CHAIN_A: String = "1111111111111111111111111111111111111111111111111111111111111111"
+
+const CHAIN_B: String = "2222222222222222222222222222222222222222222222222222222222222222"
+
+const CHILD_A: String = "f8a88aad7cd6e79725ca2ec248e152e535867938567d3996573227b614b30b22"
+
+const CHILD_A_CHAIN: String = "8d7f12c6725b9e771f82426f913eb427880634dc8e25570646727f40c1e95600"
+
+const CHILD_A_INDEXED: String = "62c88f6528b4154ac53d8205d6b3861e476e24173a794db7c7dbc8d102c5f878"
+
+const CHILD_A_INDEXED_CHAIN: String =
+    "117b4e26170e8308713827e443ca1073a8f578f9868be02c43077751f934025d"
+
+const CHILD_B: String = "2870f7227d0def187468f332cfeaf39ec3858cd5ae36f8f62ee39b86c3257f6e"
+
+const CHILD_B_CHAIN: String = "fb4624c98e714ba295062f24821b3d1e0ec4783aeb788dffa8838bb5376d3a2e"
+
+const GRANDCHILD: String = "10124b7a27902fe57a8e222e1af29e37b44f0dd49b80d45652d8f67d469cef62"
+
+const GRANDCHILD_CHAIN: String = "5c7bc72aa5c6001c568c8810cf79df800b4287371450f2a52dc8544e96163a3f"
+
+const GREAT_GRANDCHILD: String = "389987454b50abbaea44a0a63fb263372d7e32d5f0e2eb7acc4b8c24a793e01c"
+
+const GREAT_GRANDCHILD_CHAIN: String =
+    "098e2507b4578bf4311c0438da49fb6965abee478b9e32e1380366acb55e86a2"
+
+const SIGNED_BY_CHILD: String =
+    "0e24d333cc600a50a2841e495ac5405098ffae307c1c304dd1e4d671c2cd563c3989d5a6d50016ad55641244f77869ce799aac63393532967dbe646cbf6b3f89"
+
+const SIGNED_BY_GREAT_GRANDCHILD: String =
+    "86a52b495e3ee990ab7ac1a6977dd7908ba630ecd27f2a5184d28e02a28ae5742eeae7a9b60e406a663a86af542c0fc77f0f6c26bfba90a85d625c8fbdc44d88"
+
+const DEV_ROOT: String = "46ebddef8cd9bb167dc30878d7113b7e168e6f0646beffd77d69d39bad76b47a"
+
+const DEV_SOFT_ALICE: String = "d6c71059dbbe9ad2b0ed3f289738b800836eb425544ce694825285b958ca755e"
+
+fn derive(public: String, chain: String, index: Bytes) -> (Bytes, Bytes) {
+    result.unwrap(sr25519_derive.soft_child(support.hex(public), support.hex(chain), index))
+}
+
+fn refusal(public: Bytes, chain: Bytes) -> Option[sr25519_derive.Error] {
+    match sr25519_derive.soft_child(public, chain, b"") {
+        Ok(_) => None,
+        Error(e) => Some(e),
+    }
+}
+
+@test
+fn soft_child_matches_vectors() -> Result[(), ()] {
+    let (a, a_chain) = derive(ROOT, CHAIN_A, b"")
+    assert(a == support.hex(CHILD_A))
+    assert(a_chain == support.hex(CHILD_A_CHAIN))
+    let (indexed, indexed_chain) = derive(ROOT, CHAIN_A, b"index-1")
+    assert(indexed == support.hex(CHILD_A_INDEXED))
+    assert(indexed_chain == support.hex(CHILD_A_INDEXED_CHAIN))
+    let (b, b_chain) = derive(ROOT, CHAIN_B, b"")
+    assert(b == support.hex(CHILD_B))
+    assert(b_chain == support.hex(CHILD_B_CHAIN))
+    Ok(())
+}
+
+@test
+fn soft_child_chains() -> Result[(), ()] {
+    let (a, a_chain) = derive(ROOT, CHAIN_A, b"")
+    let (g, g_chain) = result.unwrap(sr25519_derive.soft_child(a, a_chain, b""))
+    assert(g == support.hex(GRANDCHILD))
+    assert(g_chain == support.hex(GRANDCHILD_CHAIN))
+    let (gg, gg_chain) = result.unwrap(sr25519_derive.soft_child(g, g_chain, b"index-3"))
+    assert(gg == support.hex(GREAT_GRANDCHILD))
+    assert(gg_chain == support.hex(GREAT_GRANDCHILD_CHAIN))
+    Ok(())
+}
+
+@test
+fn soft_child_keys_verify_their_signatures_only() -> Result[(), ()] {
+    let (child, _) = derive(ROOT, CHAIN_A, b"")
+    let (great, _) = derive(GRANDCHILD, GRANDCHILD_CHAIN, b"index-3")
+    let by_child = support.hex(SIGNED_BY_CHILD)
+    let by_great = support.hex(SIGNED_BY_GREAT_GRANDCHILD)
+    assert(sr25519.verify(child, b"example.org/v1", b"child message", by_child))
+    assert(sr25519.verify(great, b"example.org/v1", b"grandchild message", by_great))
+    assert(!sr25519.verify(great, b"example.org/v1", b"child message", by_child))
+    assert(!sr25519.verify(child, b"example.org/v1", b"grandchild message", by_great))
+    assert(!sr25519.verify(support.hex(ROOT), b"example.org/v1", b"child message", by_child))
+    assert(
+        !sr25519.verify(
+            support.hex(CHILD_A_INDEXED),
+            b"example.org/v1",
+            b"child message",
+            by_child,
+        ),
+    )
+    assert(!sr25519.verify(child, b"example.org/v2", b"child message", by_child))
+    Ok(())
+}
+
+@test
+fn substrate_soft_junction() -> Result[(), ()] {
+    let mut alice: Bytes = list.new()
+    list.push(mut alice, 0x14)
+    list.extend(mut alice, b"Alice")
+    let chain = sr25519_derive.junction_chain_code(alice)
+    let (child, _) = result.unwrap(sr25519_derive.soft_child(support.hex(DEV_ROOT), chain, b""))
+    assert(child == support.hex(DEV_SOFT_ALICE))
+    Ok(())
+}
+
+@test
+fn soft_child_refuses_malformed_inputs() -> Result[(), ()] {
+    let root = support.hex(ROOT)
+    let chain = support.hex(CHAIN_A)
+    assert(refusal(root, chain) == None)
+    let non_canonical = support.hex(
+        "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+    )
+    assert(refusal(non_canonical, chain) == Some(ParentKey))
+    let mut negative = support.hex(ROOT)
+    negative[0] |= 1
+    assert(refusal(negative, chain) == Some(ParentKey))
+    assert(refusal(support.slice(root, 0, 31), chain) == Some(ParentKey))
+    assert(refusal(root, support.slice(chain, 0, 31)) == Some(ChainCodeLength))
+    let mut long = support.hex(CHAIN_A)
+    list.push(mut long, 0x11)
+    assert(refusal(root, long) == Some(ChainCodeLength))
+    Ok(())
+}

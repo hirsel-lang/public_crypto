@@ -1,0 +1,45 @@
+// Public soft child derivation (schnorrkel HDKD): child = parent + [k]B, where k and the
+// child chain code come from one transcript over the chain code and parent key.
+pub type Error: key = ParentKey | ChainCodeLength
+
+fn copy32(d: Inline[u8, 32]) -> Bytes {
+    let mut out: Bytes = list.with_capacity(32)
+    for i in 0u64 .. 32 {
+        list.push(mut out, d[i])
+    }
+    out
+}
+
+// Returns (child public key, child chain code).
+pub fn soft_child(public: Bytes, chain_code: Bytes, index: Bytes) -> Result[(Bytes, Bytes), Error] {
+    if list.len(chain_code) != 32 {
+        return Error(ChainCodeLength)
+    }
+    let parent = match ristretto255.decode(public) {
+        Some(p) => p,
+        None => return Error(ParentKey),
+    }
+    let mut t = merlin.new(b"SchnorrRistrettoHDKD")
+    merlin.append_message(mut t, b"sign-bytes", index)
+    merlin.append_message(mut t, b"chain-code", chain_code)
+    merlin.append_message(mut t, b"public-key", public)
+    let k = sr25519.challenge(mut t, b"HDKD-scalar")
+    let mut next: Bytes = list.with_capacity(32)
+    merlin.challenge_bytes(mut t, b"HDKD-chaincode", 32, mut next)
+    let child = ristretto255.add(parent, ristretto255.mul_base(k))
+    Ok((copy32(ristretto255.encode(child)), next))
+}
+
+// Substrate soft junction chain code from a SCALE-encoded junction: zero-padded to
+// 32 bytes, or its BLAKE2b-256 digest when longer.
+pub fn junction_chain_code(encoded: Bytes) -> Bytes {
+    if list.len(encoded) > 32 {
+        return copy32(blake2b.hash256(encoded))
+    }
+    let mut out: Bytes = list.with_capacity(32)
+    list.extend(mut out, encoded)
+    while list.len(out) < 32 {
+        list.push(mut out, 0)
+    }
+    out
+}
