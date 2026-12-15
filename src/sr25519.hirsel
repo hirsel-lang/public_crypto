@@ -45,6 +45,17 @@ pkg fn check(
     got == r
 }
 
+pkg fn decode_public(public: Bytes) -> Option[ristretto255.Point] noalloc {
+    let point = match ristretto255.decode(public) {
+        Some(p) => p,
+        None => return None,
+    }
+    if ristretto255.equal(point, ristretto255.IDENTITY) {
+        return None
+    }
+    Some(point)
+}
+
 pub fn verify_transcript(public: Bytes, transcript: merlin.Transcript, signature: Bytes) -> bool {
     if list.len(signature) != 64 || (signature[63] & 0x80) == 0 {
         return false
@@ -54,7 +65,7 @@ pub fn verify_transcript(public: Bytes, transcript: merlin.Transcript, signature
         Some(x) => x,
         None => return false,
     }
-    let a = match ristretto255.decode(public) {
+    let a = match decode_public(public) {
         Some(p) => p,
         None => return false,
     }

@@ -1,0 +1,126 @@
+const ALPHABET: String = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+// Convert big-endian digits while preserving one zero digit per leading zero.
+fn convert(input: Bytes, from_base: u64, to_base: u64) -> Bytes {
+    let mut zeros = 0u64
+    while zeros < list.len(input) && input[zeros] == 0 {
+        zeros += 1
+    }
+    let mut digits: Bytes = list.with_capacity(51)
+    for i in zeros .. list.len(input) {
+        let mut carry: u64 = int.widen(input[i])
+        for j in 0u64 .. list.len(digits) {
+            let digit: u64 = int.widen(digits[j])
+            carry += digit * from_base
+            digits[j] = int.truncate(carry % to_base)
+            carry /= to_base
+        }
+        while carry != 0 {
+            list.push(mut digits, int.truncate(carry % to_base))
+            carry /= to_base
+        }
+    }
+    list.fill(mut digits, zeros, 0)
+    list.reverse(mut digits)
+    digits
+}
+
+fn base58(data: Bytes) -> String {
+    let alphabet = string.as_bytes(ALPHABET)
+    let mut digits = convert(data, 256, 58)
+    for i in 0u64 .. list.len(digits) {
+        digits[i] = alphabet[digits[i]]
+    }
+    result.unwrap(string.from_utf8(take digits))
+}
+
+fn unbase58(text: String) -> Option[Bytes] {
+    if string.byte_len(text) < 3 || string.byte_len(text) > 51 {
+        return None
+    }
+    let input = string.as_bytes(text)
+    let alphabet = string.as_bytes(ALPHABET)
+    let mut digits: Bytes = list.with_capacity(list.len(input))
+    for i in 0u64 .. list.len(input) {
+        let mut d = 0u8
+        while d < 58 && alphabet[d] != input[i] {
+            d += 1
+        }
+        if d == 58 {
+            return None
+        }
+        list.push(mut digits, d)
+    }
+    Some(convert(digits, 58, 256))
+}
+
+fn checksum(data: Bytes) -> Inline[u8, 64] {
+    let mut state = blake2b.fresh(64, b"")
+    blake2b.update(mut state, b"SS58PRE")
+    blake2b.update(mut state, data)
+    blake2b.finish(state)
+}
+
+pub fn encode(network: u16, payload: Bytes) -> Option[String] {
+    let n = list.len(payload)
+    if network >= 16384 || n == 0 || (n > 8 && n != 32 && n != 33) {
+        return None
+    }
+    let mut data: Bytes = list.with_capacity(37)
+    if network < 64 {
+        list.push(mut data, int.truncate(network))
+    } else {
+        list.push(mut data, int.truncate(0x40 | ((network >> 2) & 63)))
+        list.push(mut data, int.truncate((network >> 8) | ((network & 3) << 6)))
+    }
+    list.extend(mut data, payload)
+    let hash = checksum(data)
+    list.push(mut data, hash[0])
+    if n >= 32 {
+        list.push(mut data, hash[1])
+    }
+    Some(base58(data))
+}
+
+pub fn decode(text: String) -> Option[(u16, Bytes)] {
+    let data = match unbase58(text) {
+        Some(take raw) => take raw,
+        None => return None,
+    }
+    let n = list.len(data)
+    if n < 3 || data[0] >= 128 {
+        return None
+    }
+    let mut network: u16 = int.widen(data[0])
+    let mut start = 1u64
+    if network >= 64 {
+        let second: u16 = int.widen(data[1])
+        network = ((network & 63) << 2) | (second >> 6) | ((second & 63) << 8)
+        if network < 64 {
+            return None
+        }
+        start = 2
+    }
+    let remaining = n - start
+    let end = if remaining >= 2 && remaining <= 9 {
+        n - 1
+    } else if remaining == 34 || remaining == 35 {
+        n - 2
+    } else {
+        return None
+    }
+    let hash = checksum(list.slice(data, 0, end))
+    for i in 0u64 .. n - end {
+        if data[end + i] != hash[i] {
+            return None
+        }
+    }
+    Some((network, clone(list.slice(data, start, end))))
+}
+
+pub fn verify(text: String) -> bool {
+    match decode(text) {
+        Some(_) => true,
+        None => false,
+    }
+}

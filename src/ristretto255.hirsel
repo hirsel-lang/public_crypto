@@ -245,6 +245,28 @@ fn half(data: Bytes, at: u64) -> field25519.Fe noalloc {
     field25519.words(f.w[0], f.w[1], f.w[2], f.w[3] & 0x7fffffffffffffff)
 }
 
+// Clear Edwards torsion before the point enters Ristretto arithmetic.
+pkg fn decode_zip215_times_eight(data: Bytes) -> Option[Point] noalloc {
+    if list.len(data) != 32 {
+        return None
+    }
+    let y = field25519.canonical(half(data, 0))
+    let yy = field25519.square(y)
+    let u = field25519.sub(yy, field25519.ONE)
+    let v = field25519.add(field25519.mul(D, yy), field25519.ONE)
+    let (square, root) = field25519.sqrt_ratio_m1(u, v)
+    if !square {
+        return None
+    }
+    let x = if (data[31] & 0x80) != 0 {
+        field25519.neg(root)
+    } else {
+        root
+    }
+    let p = Point(x: x, y: y, z: field25519.ONE, t: field25519.mul(x, y))
+    Some(double(double(double(p))))
+}
+
 pub fn from_uniform_bytes(data: Bytes) -> Option[Point] noalloc {
     if list.len(data) != 64 {
         return None

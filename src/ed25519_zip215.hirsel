@@ -1,0 +1,26 @@
+// ZIP-215 accepts small-order points and noncanonical encodings. Hash the original bytes.
+pub fn verify(public: Bytes, message: Bytes, signature: Bytes) -> bool {
+    if list.len(signature) != 64 || list.len(public) != 32 {
+        return false
+    }
+    let s = match scalar25519.from_canonical(list.slice(signature, 32, 64)) {
+        Some(value) => value,
+        None => return false,
+    }
+    let a8 = match ristretto255.decode_zip215_times_eight(public) {
+        Some(p) => p,
+        None => return false,
+    }
+    let r8 = match ristretto255.decode_zip215_times_eight(list.slice(signature, 0, 32)) {
+        Some(p) => p,
+        None => return false,
+    }
+    let mut h = std.sha512.start()
+    std.sha512.add(mut h, signature, 0, 32)
+    std.sha512.add(mut h, public, 0, 32)
+    std.sha512.add(mut h, message, 0, list.len(message))
+    let k = scalar25519.from_wide(std.sha512.finish(h))
+    let s8 = scalar25519.mul(s, scalar25519.from_u64(8))
+    let check = ristretto255.multiscalar_mul([s8, scalar25519.neg(k)], [ristretto255.BASEPOINT, a8])
+    ristretto255.equal(check, r8)
+}

@@ -15,7 +15,7 @@ pub fn soft_child(public: Bytes, chain_code: Bytes, index: Bytes) -> Result[(Byt
     if list.len(chain_code) != 32 {
         return Error(ChainCodeLength)
     }
-    let parent = match ristretto255.decode(public) {
+    let parent = match sr25519.decode_public(public) {
         Some(p) => p,
         None => return Error(ParentKey),
     }

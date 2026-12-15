@@ -112,6 +112,7 @@ fn soft_child_refuses_malformed_inputs() -> Result[(), ()] {
     let root = support.hex(ROOT)
     let chain = support.hex(CHAIN_A)
     assert(refusal(root, chain) == None)
+    assert(refusal(support.bytes32([0; 32]), chain) == Some(ParentKey))
     let non_canonical = support.hex(
         "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
     )

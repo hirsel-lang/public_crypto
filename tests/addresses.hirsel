@@ -1,0 +1,86 @@
+fn vector(network: u16, payload: Bytes, text: String) {
+    assert(option.unwrap(ss58.encode(network, payload)) == text)
+    let (actual, decoded) = option.unwrap(ss58.decode(text))
+    assert(actual == network)
+    assert(decoded == payload)
+    assert(ss58.verify(text))
+}
+
+@test
+fn ss58_vectors() -> Result[(), ()] {
+    vector(
+        0,
+        support.hex("d43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d"),
+        "15oF4uVJwmo4TdGW7VfQxNLavjCXviqxT9S1MgbjMNHr6Sp5",
+    )
+    vector(
+        42,
+        support.hex("d43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d"),
+        "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+    )
+    vector(
+        69,
+        support.hex("46ebddef8cd9bb167dc30878d7113b7e168e6f0646beffd77d69d39bad76b47a"),
+        "cnT6GtrVo7AYsRc2LgfTgW8Gu4gpZpxhaaKMm7zH8Ry14pJ8b",
+    )
+    vector(
+        63,
+        support.hex("02000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"),
+        "UkT6peqW7fo5jo811raV2kFb2CEVdiVxuEcuLJRqQVVZbGdmx",
+    )
+    vector(
+        64,
+        support.hex("0000000000000000000000000000000000000000000000000000000000000000"),
+        "cEVaCm5a61UpVfABWNjfSNHbhAPf92NWiACfxy89Fd2hGkJAc",
+    )
+    vector(
+        16383,
+        support.hex("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"),
+        "5HpHagT65TZzG1PH3CSu63k8DbpvD8s5ip4nEB3kEsreAbmaaBz",
+    )
+    vector(0, support.hex("00"), "1126")
+    vector(63, support.hex("0001"), "2cQDrf")
+    vector(64, support.hex("000102"), "gqauCgva")
+    vector(255, support.hex("00010203"), "5qndwKHVMr")
+    vector(256, support.hex("0001020304"), "BhvFNeUuemY")
+    vector(1000, support.hex("000102030405"), "2Z5TdMDg63Fbd")
+    vector(12345, support.hex("00010203040506"), "5QbLzGNh8WPVh2")
+    vector(16383, support.hex("0001020304050607"), "YjukktQ7zUANfNQ")
+    Ok(())
+}
+
+fn reject(text: String) {
+    assert(ss58.decode(text) == None)
+    assert(!ss58.verify(text))
+}
+
+@test
+fn ss58_malformed() -> Result[(), ()] {
+    reject("")
+    reject("1")
+    reject("11")
+    reject("111")
+    reject("1O0l")
+    reject("123I")
+    reject("abé")
+    reject(" 123")
+    reject("1111111111111111111111111111111111111111111111111111")
+    reject("5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQ")
+    reject("DrZg9tnv91k6T93t3eGTHiNyeqWAxBSabYLp7AvGcpQG7iU3")
+    reject("2UewR")
+    reject("VBsrc5NLykZFTPMQucUzZebcjre8F9RFiyhyBLBWjSzSs68Hj")
+    reject("33EWqM")
+    reject("nyE85wyrEyoPrXMA")
+    reject("x51eXyrRX5CTPRogWDThkK6F8hruwvte3Z4b9PMGPRan9d")
+    reject("2QeGQjrLnsQWfTQd5M4y4UBXTnsAJaPn3qyXFHtekXHHj7ssxaM")
+    reject("5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQX")
+    reject("5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutL8")
+    reject("Yjukkid2WpZRTpZ")
+    assert(ss58.encode(16384, b"a") == None)
+    assert(ss58.encode(65535, b"a") == None)
+    assert(ss58.encode(42, b"") == None)
+    assert(ss58.encode(42, support.pattern(9, 0)) == None)
+    assert(ss58.encode(42, support.pattern(31, 0)) == None)
+    assert(ss58.encode(42, support.pattern(34, 0)) == None)
+    Ok(())
+}

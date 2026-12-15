@@ -27,7 +27,7 @@ fn verify_v1(public: Bytes, message: Bytes, signature: Bytes) -> bool {
     if (signature[63] & 0x80) != 0 {
         return sr25519.verify(public, context(), message, signature)
     }
-    let a = match ristretto255.decode(public) {
+    let a = match sr25519.decode_public(public) {
         Some(p) => p,
         None => return false,
     }

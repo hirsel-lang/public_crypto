@@ -148,3 +148,17 @@ fn sdk_hashers() -> Result[(), ()] {
     assert(support.slice(twox, 8, 13) == b"Alice")
     Ok(())
 }
+
+@test
+fn public_identity_forgery() -> Result[(), ()] {
+    let pk = support.bytes32([0; 32])
+    let mut sig = support.hex(
+        "aaf82404e5f7bfa7352ce093e4aabe82435385d64aa870090a56d1aa361698000707070707070707070707070707070707070707070707070707070707070787",
+    )
+    assert(!sr25519.verify(pk, b"example.org/v1", b"hello", sig))
+    assert(!substrate.verify_sr25519(HostV2, pk, b"hello", sig))
+    assert(!substrate.verify_sr25519(HostV1, pk, b"hello", sig))
+    sig[63] &= 0x7f
+    assert(!substrate.verify_sr25519(HostV1, pk, b"hello", sig))
+    Ok(())
+}
