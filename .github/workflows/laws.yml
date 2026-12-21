@@ -1,0 +1,30 @@
+name: Package laws
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '44 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: laws-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  laws:
+    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@11b0538f2a0a177f1e6dff9fa81c74cca3e28200
+    with:
+      required: |-
+        hirsel.ai/public_crypto@0/zip215/wycheproof_ed25519_cofactored
+      floors: '{".":39}'
+      corpus: |-
+        . --exact hirsel.ai/public_crypto@0/zip215/wycheproof_ed25519_cofactored
+      corpus-required: |-
+        hirsel.ai/public_crypto@0/zip215/wycheproof_ed25519_cofactored
+      corpus-floors: '{". --exact hirsel.ai/public_crypto@0/zip215/wycheproof_ed25519_cofactored":1}'
