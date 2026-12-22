@@ -130,20 +130,7 @@ pub fn add(a: Point, b: Point) -> Point noalloc {
 }
 
 pub fn double(a: Point) -> Point noalloc {
-    let xx = field25519.square(a.x)
-    let yy = field25519.square(a.y)
-    let zz = field25519.square(a.z)
-    let c = field25519.add(zz, zz)
-    let e = field25519.sub(field25519.sub(field25519.square(field25519.add(a.x, a.y)), xx), yy)
-    let g = field25519.sub(yy, xx)
-    let f = field25519.sub(g, c)
-    let h = field25519.neg(field25519.add(xx, yy))
-    Point(
-        x: field25519.mul(e, f),
-        y: field25519.mul(g, h),
-        z: field25519.mul(f, g),
-        t: field25519.mul(e, h),
-    )
+    point(double_factors(a.x, a.y, a.z))
 }
 
 pub fn neg(a: Point) -> Point noalloc {
@@ -154,53 +141,160 @@ pub fn sub(a: Point, b: Point) -> Point noalloc {
     add(a, neg(b))
 }
 
-fn table(p: Point) -> Inline[Point, 16] noalloc {
-    let mut out: Inline[Point, 16] = [IDENTITY; 16]
-    out[1] = p
-    for i in 2u64 .. 16 {
-        out[i] = add(out[i - 1], p)
+// The four factors whose pairwise products are x = ef, y = gh, z = fg and t = eh.
+type Factors {
+    e: field25519.Fe,
+    f: field25519.Fe,
+    g: field25519.Fe,
+    h: field25519.Fe
+}
+
+type Cached {
+    plus: field25519.Fe,
+    minus: field25519.Fe,
+    z2: field25519.Fe,
+    t2d: field25519.Fe
+}
+
+fn point(k: Factors) -> Point noalloc {
+    Point(
+        x: field25519.mul(k.e, k.f),
+        y: field25519.mul(k.g, k.h),
+        z: field25519.mul(k.f, k.g),
+        t: field25519.mul(k.e, k.h),
+    )
+}
+
+fn double_factors(x: field25519.Fe, y: field25519.Fe, z: field25519.Fe) -> Factors noalloc {
+    let xx = field25519.square(x)
+    let yy = field25519.square(y)
+    let zz = field25519.square(z)
+    let h = field25519.add(xx, yy)
+    let e = field25519.sub(h, field25519.square(field25519.add(x, y)))
+    let g = field25519.sub(xx, yy)
+    let f = field25519.add(field25519.add(zz, zz), g)
+    Factors(e: e, f: f, g: g, h: h)
+}
+
+fn cached(p: Point) -> Cached noalloc {
+    Cached(
+        plus: field25519.add(p.y, p.x),
+        minus: field25519.sub(p.y, p.x),
+        z2: field25519.add(p.z, p.z),
+        t2d: field25519.mul(p.t, D2),
+    )
+}
+
+// Adds the point with these cached coordinates, or subtracts it when `negative`.
+fn add_factors(
+    a: Point,
+    plus: field25519.Fe,
+    minus: field25519.Fe,
+    z2: field25519.Fe,
+    t2d: field25519.Fe,
+    negative: bool,
+) -> Factors noalloc {
+    let less = field25519.sub(a.y, a.x)
+    let more = field25519.add(a.y, a.x)
+    let pc = field25519.mul(a.t, t2d)
+    if negative {
+        let pa = field25519.mul(less, plus)
+        let pb = field25519.mul(more, minus)
+        Factors(
+            e: field25519.sub(pb, pa),
+            f: field25519.add(z2, pc),
+            g: field25519.sub(z2, pc),
+            h: field25519.add(pb, pa),
+        )
+    } else {
+        let pa = field25519.mul(less, minus)
+        let pb = field25519.mul(more, plus)
+        Factors(
+            e: field25519.sub(pb, pa),
+            f: field25519.sub(z2, pc),
+            g: field25519.add(z2, pc),
+            h: field25519.add(pb, pa),
+        )
+    }
+}
+
+fn add_cached(a: Point, c: Cached, negative: bool) -> Factors noalloc {
+    add_factors(a, c.plus, c.minus, field25519.mul(a.z, c.z2), c.t2d, negative)
+}
+
+fn odd_multiples(p: Point) -> Inline[Cached, 8] noalloc {
+    let twice = cached(double(p))
+    let mut out: Inline[Cached, 8] = [cached(p); 8]
+    let mut q = p
+    for i in 1u64 .. 8 {
+        q = point(add_cached(q, twice, false))
+        out[i] = cached(q)
     }
     out
 }
 
-// Variable time: callers pass public scalars and points only.
-pub fn mul(s: scalar25519.Scalar, p: Point) -> Point noalloc {
-    let tab = table(p)
-    let mut acc = IDENTITY
-    let mut i = 64u64
+fn add_digit(k: Factors, tab: Inline[Cached, 8], d: u8) -> Factors noalloc {
+    if d == 0 {
+        return k
+    }
+    add_cached(point(k), tab[int.widen((d & 0x7f) / 2)], d >= 0x80)
+}
+
+fn add_base_digit(k: Factors, d: u8) -> Factors noalloc {
+    if d == 0 {
+        return k
+    }
+    let c = base_multiples.ODD[int.widen((d & 0x7f) / 2)]
+    let a = point(k)
+    add_factors(a, c.plus, c.minus, field25519.add(a.z, a.z), c.t2d, d >= 0x80)
+}
+
+// a * p + b * B for the base point B. Variable time, as are all the multiplications here:
+// callers pass public scalars and points only.
+pkg fn mul_with_base(a: scalar25519.Scalar, p: Point, b: scalar25519.Scalar) -> Point noalloc {
+    let digits = scalar25519.signed_digits(a, 5)
+    let base_digits = scalar25519.signed_digits(b, 7)
+    let tab = odd_multiples(p)
+    let mut k = Factors(e: field25519.ZERO, f: field25519.ONE, g: field25519.ONE, h: field25519.ONE)
+    let mut i = 256u64
     while i > 0 {
         i -= 1
-        acc = double(double(double(double(acc))))
-        let k = scalar25519.nibble(s, i)
-        if k != 0 {
-            acc = add(acc, tab[k])
-        }
+        k = double_factors(
+            field25519.mul(k.e, k.f),
+            field25519.mul(k.g, k.h),
+            field25519.mul(k.f, k.g),
+        )
+        k = add_base_digit(add_digit(k, tab, digits[i]), base_digits[i])
     }
-    acc
+    point(k)
+}
+
+pub fn mul(s: scalar25519.Scalar, p: Point) -> Point noalloc {
+    mul_with_base(s, p, scalar25519.ZERO)
 }
 
 pub fn mul_base(s: scalar25519.Scalar) -> Point noalloc {
-    mul(s, BASEPOINT)
+    mul_with_base(scalar25519.ZERO, IDENTITY, s)
 }
 
 pub fn multiscalar_mul(scalars: List[scalar25519.Scalar], points: List[Point]) -> Point {
     let n = list.len(scalars)
     assert(n == list.len(points))
-    let mut tabs: List[Inline[Point, 16]] = list.with_capacity(n)
+    let mut digits: List[Inline[u8, 256]] = list.with_capacity(n)
+    let mut tabs: List[Inline[Cached, 8]] = list.with_capacity(n)
     for j in 0u64 .. n {
-        list.push(mut tabs, table(points[j]))
+        list.push(mut digits, scalar25519.signed_digits(scalars[j], 5))
+        list.push(mut tabs, odd_multiples(points[j]))
     }
     let mut acc = IDENTITY
-    let mut i = 64u64
+    let mut i = 256u64
     while i > 0 {
         i -= 1
-        acc = double(double(double(double(acc))))
+        let mut k = double_factors(acc.x, acc.y, acc.z)
         for j in 0u64 .. n {
-            let k = scalar25519.nibble(scalars[j], i)
-            if k != 0 {
-                acc = add(acc, tabs[j][k])
-            }
+            k = add_digit(k, tabs[j], digits[j][i])
         }
+        acc = point(k)
     }
     acc
 }

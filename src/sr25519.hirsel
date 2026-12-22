@@ -33,10 +33,7 @@ pkg fn check(
     s: scalar25519.Scalar,
     r: Bytes,
 ) -> bool {
-    let commitment = ristretto255.multiscalar_mul(
-        [s, scalar25519.neg(k)],
-        [ristretto255.BASEPOINT, public],
-    )
+    let commitment = ristretto255.mul_with_base(scalar25519.neg(k), public, s)
     let mut got: Bytes = list.with_capacity(32)
     let e = ristretto255.encode(commitment)
     for i in 0u64 .. 32 {

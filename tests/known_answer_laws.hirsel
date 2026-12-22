@@ -1,0 +1,123 @@
+fn cells(row: String, by: String) -> List[String] {
+    let mut out: List[String] = list.new()
+    let mut at = 0u64
+    while let Some((cell, next)) = std.string.next_split(row, at, by) {
+        list.push(mut out, clone(cell))
+        at = next
+    }
+    take out
+}
+
+fn hex_u64(text: String) -> u64 {
+    let raw = support.hex(text)
+    let mut n = 0u64
+    for b in raw {
+        n = n << 8 | int.widen(b)
+    }
+    n
+}
+
+fn counting(n: u64) -> Bytes {
+    let mut out: Bytes = list.with_capacity(n)
+    for i in 0 .. n {
+        list.push(mut out, int.truncate(i))
+    }
+    out
+}
+
+/// Every BLAKE2b answer its authors publish, whole and in two parts.
+@test
+fn blake2b_published_answers() -> Result[(), ()] {
+    let rows = known_answers.blake2b_512()
+    for n in 0 .. list.len(rows) {
+        let row = cells(rows[n], " ")
+        let input = counting(n)
+        assert(support.prefix(blake2b.hash512(input), 64) == support.hex(row[0]))
+        let mut keyed = result.unwrap(blake2b.start_keyed(64, counting(64)))
+        blake2b.update(mut keyed, support.slice(input, 0, n / 3))
+        blake2b.update(mut keyed, support.slice(input, n / 3, n))
+        assert(support.prefix(blake2b.finish(keyed), 64) == support.hex(row[1]))
+    }
+    Ok(())
+}
+
+/// The Keccak team's SHA3-256 and SHA3-512 answers around both rates.
+@test
+fn sha3_published_answers() -> Result[(), ()] {
+    for line in known_answers.sha3() {
+        let row = cells(line, " ")
+        let input = if row[0] == "-" {
+            b""
+        } else {
+            support.hex(row[0])
+        }
+        assert(support.bytes32(keccak.sha3_256(input)) == support.hex(row[1]))
+        assert(support.prefix(keccak.sha3_512(input), 64) == support.hex(row[2]))
+    }
+    Ok(())
+}
+
+/// xxHash's own XXH64 table over its generated buffer.
+@test
+fn xxh64_published_answers() -> Result[(), ()] {
+    let rows = known_answers.xxh64()
+    let mut input: Bytes = list.new()
+    let mut state = 2654435761u64
+    for line in rows {
+        let row = cells(line, " ")
+        assert(xxhash.xxh64(0, input) == hex_u64(row[0]))
+        assert(xxhash.xxh64(0x9e3779b1, input) == hex_u64(row[1]))
+        list.push(mut input, int.truncate(state >> 56))
+        state = int.wrapping_mul(state, 11400714785074694797)
+    }
+    Ok(())
+}
+
+/// STROBE-128 key, ad, meta_ad and prf, alone and continued with more.
+@test
+fn strobe_published_answers() -> Result[(), ()] {
+    for line in known_answers.strobe() {
+        let row = cells(line, " ")
+        let mut s = strobe.new(support.hex(row[0]))
+        for i in 1 .. list.len(row) {
+            let op = cells(row[i], ":")
+            let more = op[1] == "1"
+            let data = support.hex(op[2])
+            if op[0] == "key" {
+                strobe.key(mut s, data, more)
+            } else if op[0] == "ad" {
+                strobe.ad(mut s, data, more)
+            } else if op[0] == "meta" {
+                strobe.meta_ad(mut s, data, more)
+            } else {
+                let mut out: Bytes = list.new()
+                strobe.prf(mut s, list.len(data), more, mut out)
+                assert(out == data)
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Exact integer answers where a dropped carry or borrow would show.
+@test
+fn curve_arithmetic_at_the_ends_of_its_ranges() -> Result[(), ()] {
+    for line in edge_values.field() {
+        let row = cells(line, " ")
+        let a = field25519.decode(support.hex(row[0]), 0)
+        let b = field25519.decode(support.hex(row[1]), 0)
+        assert(support.bytes32(field25519.encode(field25519.mul(a, b))) == support.hex(row[2]))
+        assert(support.bytes32(field25519.encode(field25519.add(a, b))) == support.hex(row[3]))
+        assert(support.bytes32(field25519.encode(field25519.sub(a, b))) == support.hex(row[4]))
+        assert(support.bytes32(field25519.encode(field25519.sub(b, a))) == support.hex(row[5]))
+        if row[0] == row[1] {
+            assert(support.bytes32(field25519.encode(field25519.square(a))) == support.hex(row[2]))
+        }
+    }
+    for line in edge_values.wide() {
+        let row = cells(line, " ")
+        let got = scalar25519.from_wide(support.wide(support.hex(row[0])))
+        assert(support.bytes32(scalar25519.encode(got)) == support.hex(row[1]))
+    }
+    Ok(())
+}

@@ -28,10 +28,14 @@ pub fn xxh64(seed: u64, input: Bytes) -> u64 noalloc {
         let mut v3 = seed
         let mut v4 = int.wrapping_sub(seed, P1)
         while at + 32 <= n {
-            v1 = round(v1, list.word_le(input, at))
-            v2 = round(v2, list.word_le(input, at + 8))
-            v3 = round(v3, list.word_le(input, at + 16))
-            v4 = round(v4, list.word_le(input, at + 24))
+            v1 = int.wrapping_add(v1, int.wrapping_mul(list.word_le(input, at), P2))
+            v1 = int.wrapping_mul(int.rotate_left(v1, 31), P1)
+            v2 = int.wrapping_add(v2, int.wrapping_mul(list.word_le(input, at + 8), P2))
+            v2 = int.wrapping_mul(int.rotate_left(v2, 31), P1)
+            v3 = int.wrapping_add(v3, int.wrapping_mul(list.word_le(input, at + 16), P2))
+            v3 = int.wrapping_mul(int.rotate_left(v3, 31), P1)
+            v4 = int.wrapping_add(v4, int.wrapping_mul(list.word_le(input, at + 24), P2))
+            v4 = int.wrapping_mul(int.rotate_left(v4, 31), P1)
             at += 32
         }
         h = int.wrapping_add(

@@ -21,6 +21,6 @@ pub fn verify(public: Bytes, message: Bytes, signature: Bytes) -> bool {
     std.sha512.add(mut h, message, 0, list.len(message))
     let k = scalar25519.from_wide(std.sha512.finish(h))
     let s8 = scalar25519.mul(s, scalar25519.from_u64(8))
-    let check = ristretto255.multiscalar_mul([s8, scalar25519.neg(k)], [ristretto255.BASEPOINT, a8])
+    let check = ristretto255.mul_with_base(scalar25519.neg(k), a8, s8)
     ristretto255.equal(check, r8)
 }

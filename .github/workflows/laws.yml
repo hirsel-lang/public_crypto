@@ -37,6 +37,11 @@ jobs:
         hirsel.ai/public_crypto@0/hashes/sha3_matches_core
         hirsel.ai/public_crypto@0/hashes/twox_lanes
         hirsel.ai/public_crypto@0/hashes/xxh64_known_answers
+        hirsel.ai/public_crypto@0/known_answer_laws/blake2b_published_answers
+        hirsel.ai/public_crypto@0/known_answer_laws/curve_arithmetic_at_the_ends_of_its_ranges
+        hirsel.ai/public_crypto@0/known_answer_laws/sha3_published_answers
+        hirsel.ai/public_crypto@0/known_answer_laws/strobe_published_answers
+        hirsel.ai/public_crypto@0/known_answer_laws/xxh64_published_answers
         hirsel.ai/public_crypto@0/ristretto/generator_multiples
         hirsel.ai/public_crypto@0/ristretto/invalid_encodings_refused
         hirsel.ai/public_crypto@0/ristretto/point_arithmetic
@@ -60,7 +65,7 @@ jobs:
         hirsel.ai/public_crypto@0/zip215/speccheck_small_order
         hirsel.ai/public_crypto@0/zip215/zip215_hashes_the_original_encoding
         hirsel.ai/public_crypto@0/zip215/zip215_torsion_and_aliases
-      floors: '{".":39}'
+      floors: '{".":44}'
       corpus: |-
         . --exact hirsel.ai/public_crypto@0/zip215/wycheproof_ed25519_cofactored
       corpus-required: |-

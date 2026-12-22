@@ -12,172 +12,6 @@ const IV: Inline[
     0x5be0cd19137e2179,
 ]
 
-const SIGMA: Inline[
-    u8,
-    160,
-] = [
-    0,
-    1,
-    2,
-    3,
-    4,
-    5,
-    6,
-    7,
-    8,
-    9,
-    10,
-    11,
-    12,
-    13,
-    14,
-    15,
-    14,
-    10,
-    4,
-    8,
-    9,
-    15,
-    13,
-    6,
-    1,
-    12,
-    0,
-    2,
-    11,
-    7,
-    5,
-    3,
-    11,
-    8,
-    12,
-    0,
-    5,
-    2,
-    15,
-    13,
-    10,
-    14,
-    3,
-    6,
-    7,
-    1,
-    9,
-    4,
-    7,
-    9,
-    3,
-    1,
-    13,
-    12,
-    11,
-    14,
-    2,
-    6,
-    5,
-    10,
-    4,
-    0,
-    15,
-    8,
-    9,
-    0,
-    5,
-    7,
-    2,
-    4,
-    10,
-    15,
-    14,
-    1,
-    11,
-    12,
-    6,
-    8,
-    3,
-    13,
-    2,
-    12,
-    6,
-    10,
-    0,
-    11,
-    8,
-    3,
-    4,
-    13,
-    7,
-    5,
-    15,
-    14,
-    1,
-    9,
-    12,
-    5,
-    1,
-    15,
-    14,
-    13,
-    4,
-    10,
-    0,
-    7,
-    6,
-    3,
-    9,
-    2,
-    8,
-    11,
-    13,
-    11,
-    7,
-    14,
-    12,
-    1,
-    3,
-    9,
-    5,
-    0,
-    15,
-    4,
-    8,
-    6,
-    2,
-    10,
-    6,
-    15,
-    14,
-    9,
-    11,
-    3,
-    0,
-    8,
-    12,
-    2,
-    13,
-    7,
-    1,
-    4,
-    10,
-    5,
-    10,
-    2,
-    8,
-    4,
-    7,
-    6,
-    1,
-    5,
-    15,
-    11,
-    9,
-    14,
-    3,
-    12,
-    13,
-    0,
-]
-
 pub type Error: key = Width | KeyLength
 
 pub opaque type State {
@@ -189,15 +23,121 @@ pub opaque type State {
     width: u64
 }
 
-fn mix(mut v: Inline[u64, 16], a: u64, b: u64, c: u64, d: u64, x: u64, y: u64) noalloc {
-    v[a] = int.wrapping_add(int.wrapping_add(v[a], v[b]), x)
-    v[d] = int.rotate_right(v[d] ^ v[a], 32)
-    v[c] = int.wrapping_add(v[c], v[d])
-    v[b] = int.rotate_right(v[b] ^ v[c], 24)
-    v[a] = int.wrapping_add(int.wrapping_add(v[a], v[b]), y)
-    v[d] = int.rotate_right(v[d] ^ v[a], 16)
-    v[c] = int.wrapping_add(v[c], v[d])
-    v[b] = int.rotate_right(v[b] ^ v[c], 63)
+fn round(
+    mut v: Inline[u64, 16],
+    x0: u64,
+    x1: u64,
+    x2: u64,
+    x3: u64,
+    x4: u64,
+    x5: u64,
+    x6: u64,
+    x7: u64,
+    x8: u64,
+    x9: u64,
+    x10: u64,
+    x11: u64,
+    x12: u64,
+    x13: u64,
+    x14: u64,
+    x15: u64,
+) noalloc {
+    let mut v0 = v[0]
+    let mut v1 = v[1]
+    let mut v2 = v[2]
+    let mut v3 = v[3]
+    let mut v4 = v[4]
+    let mut v5 = v[5]
+    let mut v6 = v[6]
+    let mut v7 = v[7]
+    let mut v8 = v[8]
+    let mut v9 = v[9]
+    let mut v10 = v[10]
+    let mut v11 = v[11]
+    let mut v12 = v[12]
+    let mut v13 = v[13]
+    let mut v14 = v[14]
+    let mut v15 = v[15]
+    v0 = int.wrapping_add(int.wrapping_add(v0, v4), x0)
+    v12 = int.rotate_right(v12 ^ v0, 32)
+    v8 = int.wrapping_add(v8, v12)
+    v4 = int.rotate_right(v4 ^ v8, 24)
+    v0 = int.wrapping_add(int.wrapping_add(v0, v4), x1)
+    v12 = int.rotate_right(v12 ^ v0, 16)
+    v8 = int.wrapping_add(v8, v12)
+    v4 = int.rotate_right(v4 ^ v8, 63)
+    v1 = int.wrapping_add(int.wrapping_add(v1, v5), x2)
+    v13 = int.rotate_right(v13 ^ v1, 32)
+    v9 = int.wrapping_add(v9, v13)
+    v5 = int.rotate_right(v5 ^ v9, 24)
+    v1 = int.wrapping_add(int.wrapping_add(v1, v5), x3)
+    v13 = int.rotate_right(v13 ^ v1, 16)
+    v9 = int.wrapping_add(v9, v13)
+    v5 = int.rotate_right(v5 ^ v9, 63)
+    v2 = int.wrapping_add(int.wrapping_add(v2, v6), x4)
+    v14 = int.rotate_right(v14 ^ v2, 32)
+    v10 = int.wrapping_add(v10, v14)
+    v6 = int.rotate_right(v6 ^ v10, 24)
+    v2 = int.wrapping_add(int.wrapping_add(v2, v6), x5)
+    v14 = int.rotate_right(v14 ^ v2, 16)
+    v10 = int.wrapping_add(v10, v14)
+    v6 = int.rotate_right(v6 ^ v10, 63)
+    v3 = int.wrapping_add(int.wrapping_add(v3, v7), x6)
+    v15 = int.rotate_right(v15 ^ v3, 32)
+    v11 = int.wrapping_add(v11, v15)
+    v7 = int.rotate_right(v7 ^ v11, 24)
+    v3 = int.wrapping_add(int.wrapping_add(v3, v7), x7)
+    v15 = int.rotate_right(v15 ^ v3, 16)
+    v11 = int.wrapping_add(v11, v15)
+    v7 = int.rotate_right(v7 ^ v11, 63)
+    v0 = int.wrapping_add(int.wrapping_add(v0, v5), x8)
+    v15 = int.rotate_right(v15 ^ v0, 32)
+    v10 = int.wrapping_add(v10, v15)
+    v5 = int.rotate_right(v5 ^ v10, 24)
+    v0 = int.wrapping_add(int.wrapping_add(v0, v5), x9)
+    v15 = int.rotate_right(v15 ^ v0, 16)
+    v10 = int.wrapping_add(v10, v15)
+    v5 = int.rotate_right(v5 ^ v10, 63)
+    v1 = int.wrapping_add(int.wrapping_add(v1, v6), x10)
+    v12 = int.rotate_right(v12 ^ v1, 32)
+    v11 = int.wrapping_add(v11, v12)
+    v6 = int.rotate_right(v6 ^ v11, 24)
+    v1 = int.wrapping_add(int.wrapping_add(v1, v6), x11)
+    v12 = int.rotate_right(v12 ^ v1, 16)
+    v11 = int.wrapping_add(v11, v12)
+    v6 = int.rotate_right(v6 ^ v11, 63)
+    v2 = int.wrapping_add(int.wrapping_add(v2, v7), x12)
+    v13 = int.rotate_right(v13 ^ v2, 32)
+    v8 = int.wrapping_add(v8, v13)
+    v7 = int.rotate_right(v7 ^ v8, 24)
+    v2 = int.wrapping_add(int.wrapping_add(v2, v7), x13)
+    v13 = int.rotate_right(v13 ^ v2, 16)
+    v8 = int.wrapping_add(v8, v13)
+    v7 = int.rotate_right(v7 ^ v8, 63)
+    v3 = int.wrapping_add(int.wrapping_add(v3, v4), x14)
+    v14 = int.rotate_right(v14 ^ v3, 32)
+    v9 = int.wrapping_add(v9, v14)
+    v4 = int.rotate_right(v4 ^ v9, 24)
+    v3 = int.wrapping_add(int.wrapping_add(v3, v4), x15)
+    v14 = int.rotate_right(v14 ^ v3, 16)
+    v9 = int.wrapping_add(v9, v14)
+    v4 = int.rotate_right(v4 ^ v9, 63)
+    v[0] = v0
+    v[1] = v1
+    v[2] = v2
+    v[3] = v3
+    v[4] = v4
+    v[5] = v5
+    v[6] = v6
+    v[7] = v7
+    v[8] = v8
+    v[9] = v9
+    v[10] = v10
+    v[11] = v11
+    v[12] = v12
+    v[13] = v13
+    v[14] = v14
+    v[15] = v15
 }
 
 fn count(mut s: State, n: u64) noalloc {
@@ -208,7 +148,7 @@ fn count(mut s: State, n: u64) noalloc {
     }
 }
 
-fn compress(mut s: State, m: Inline[u64, 16], last: bool) noalloc {
+fn compress(mut s: State, mut m: Inline[u64, 16], last: bool) noalloc {
     let mut v: Inline[u64, 16] = [0; 16]
     for i in 0u64 .. 8 {
         v[i] = s.h[i]
@@ -219,17 +159,234 @@ fn compress(mut s: State, m: Inline[u64, 16], last: bool) noalloc {
     if last {
         v[14] = ~v[14]
     }
-    for r in 0u64 .. 12 {
-        let at = (r % 10) * 16
-        mix(mut v, 0, 4, 8, 12, m[SIGMA[at]], m[SIGMA[at + 1]])
-        mix(mut v, 1, 5, 9, 13, m[SIGMA[at + 2]], m[SIGMA[at + 3]])
-        mix(mut v, 2, 6, 10, 14, m[SIGMA[at + 4]], m[SIGMA[at + 5]])
-        mix(mut v, 3, 7, 11, 15, m[SIGMA[at + 6]], m[SIGMA[at + 7]])
-        mix(mut v, 0, 5, 10, 15, m[SIGMA[at + 8]], m[SIGMA[at + 9]])
-        mix(mut v, 1, 6, 11, 12, m[SIGMA[at + 10]], m[SIGMA[at + 11]])
-        mix(mut v, 2, 7, 8, 13, m[SIGMA[at + 12]], m[SIGMA[at + 13]])
-        mix(mut v, 3, 4, 9, 14, m[SIGMA[at + 14]], m[SIGMA[at + 15]])
-    }
+    round(
+        mut v,
+        m[0],
+        m[1],
+        m[2],
+        m[3],
+        m[4],
+        m[5],
+        m[6],
+        m[7],
+        m[8],
+        m[9],
+        m[10],
+        m[11],
+        m[12],
+        m[13],
+        m[14],
+        m[15],
+    )
+    round(
+        mut v,
+        m[14],
+        m[10],
+        m[4],
+        m[8],
+        m[9],
+        m[15],
+        m[13],
+        m[6],
+        m[1],
+        m[12],
+        m[0],
+        m[2],
+        m[11],
+        m[7],
+        m[5],
+        m[3],
+    )
+    round(
+        mut v,
+        m[11],
+        m[8],
+        m[12],
+        m[0],
+        m[5],
+        m[2],
+        m[15],
+        m[13],
+        m[10],
+        m[14],
+        m[3],
+        m[6],
+        m[7],
+        m[1],
+        m[9],
+        m[4],
+    )
+    round(
+        mut v,
+        m[7],
+        m[9],
+        m[3],
+        m[1],
+        m[13],
+        m[12],
+        m[11],
+        m[14],
+        m[2],
+        m[6],
+        m[5],
+        m[10],
+        m[4],
+        m[0],
+        m[15],
+        m[8],
+    )
+    round(
+        mut v,
+        m[9],
+        m[0],
+        m[5],
+        m[7],
+        m[2],
+        m[4],
+        m[10],
+        m[15],
+        m[14],
+        m[1],
+        m[11],
+        m[12],
+        m[6],
+        m[8],
+        m[3],
+        m[13],
+    )
+    round(
+        mut v,
+        m[2],
+        m[12],
+        m[6],
+        m[10],
+        m[0],
+        m[11],
+        m[8],
+        m[3],
+        m[4],
+        m[13],
+        m[7],
+        m[5],
+        m[15],
+        m[14],
+        m[1],
+        m[9],
+    )
+    round(
+        mut v,
+        m[12],
+        m[5],
+        m[1],
+        m[15],
+        m[14],
+        m[13],
+        m[4],
+        m[10],
+        m[0],
+        m[7],
+        m[6],
+        m[3],
+        m[9],
+        m[2],
+        m[8],
+        m[11],
+    )
+    round(
+        mut v,
+        m[13],
+        m[11],
+        m[7],
+        m[14],
+        m[12],
+        m[1],
+        m[3],
+        m[9],
+        m[5],
+        m[0],
+        m[15],
+        m[4],
+        m[8],
+        m[6],
+        m[2],
+        m[10],
+    )
+    round(
+        mut v,
+        m[6],
+        m[15],
+        m[14],
+        m[9],
+        m[11],
+        m[3],
+        m[0],
+        m[8],
+        m[12],
+        m[2],
+        m[13],
+        m[7],
+        m[1],
+        m[4],
+        m[10],
+        m[5],
+    )
+    round(
+        mut v,
+        m[10],
+        m[2],
+        m[8],
+        m[4],
+        m[7],
+        m[6],
+        m[1],
+        m[5],
+        m[15],
+        m[11],
+        m[9],
+        m[14],
+        m[3],
+        m[12],
+        m[13],
+        m[0],
+    )
+    round(
+        mut v,
+        m[0],
+        m[1],
+        m[2],
+        m[3],
+        m[4],
+        m[5],
+        m[6],
+        m[7],
+        m[8],
+        m[9],
+        m[10],
+        m[11],
+        m[12],
+        m[13],
+        m[14],
+        m[15],
+    )
+    round(
+        mut v,
+        m[14],
+        m[10],
+        m[4],
+        m[8],
+        m[9],
+        m[15],
+        m[13],
+        m[6],
+        m[1],
+        m[12],
+        m[0],
+        m[2],
+        m[11],
+        m[7],
+        m[5],
+        m[3],
+    )
     for i in 0u64 .. 8 {
         s.h[i] ^= v[i] ^ v[8 + i]
     }
@@ -240,7 +397,7 @@ fn buffered(mut s: State, last: bool) noalloc {
     for i in 0u64 .. 16 {
         m[i] = inline.word_le(s.buf, i * 8)
     }
-    compress(mut s, m, last)
+    compress(mut s, mut m, last)
 }
 
 pkg fn fresh(width: u64, key: Bytes) -> State noalloc {
@@ -290,7 +447,7 @@ pub fn update(mut s: State, input: Bytes) noalloc {
                 m[i] = list.word_le(input, at + i * 8)
             }
             count(mut s, 128)
-            compress(mut s, m, false)
+            compress(mut s, mut m, false)
             at += 128
         } else {
             while at < n && s.used < 128 {
