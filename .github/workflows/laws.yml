@@ -18,10 +18,48 @@ concurrency:
 
 jobs:
   laws:
-    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@bf44d0a19ff846c0a2dfbd813923d78e57371560
+    uses: hirsel-lang/.github/.github/workflows/package-laws.yml@de81aaf202f6e4f8bf4fd2fd3b3295b92bf8b273
     with:
       required: |-
         hirsel.ai/public_crypto@0/zip215/wycheproof_ed25519_cofactored
+        hirsel.ai/public_crypto@0/addresses/ss58_malformed
+        hirsel.ai/public_crypto@0/addresses/ss58_vectors
+        hirsel.ai/public_crypto@0/derivation/soft_child_chains
+        hirsel.ai/public_crypto@0/derivation/soft_child_keys_verify_their_signatures_only
+        hirsel.ai/public_crypto@0/derivation/soft_child_matches_vectors
+        hirsel.ai/public_crypto@0/derivation/soft_child_refuses_malformed_inputs
+        hirsel.ai/public_crypto@0/derivation/substrate_soft_junction
+        hirsel.ai/public_crypto@0/hashes/blake2b_parameter_refusals
+        hirsel.ai/public_crypto@0/hashes/blake2b_rfc7693_abc
+        hirsel.ai/public_crypto@0/hashes/blake2b_rfc7693_grand_hash
+        hirsel.ai/public_crypto@0/hashes/blake2b_widths_keys_and_splits
+        hirsel.ai/public_crypto@0/hashes/keccak_and_sha3_domains
+        hirsel.ai/public_crypto@0/hashes/sha3_matches_core
+        hirsel.ai/public_crypto@0/hashes/twox_lanes
+        hirsel.ai/public_crypto@0/hashes/xxh64_known_answers
+        hirsel.ai/public_crypto@0/ristretto/generator_multiples
+        hirsel.ai/public_crypto@0/ristretto/invalid_encodings_refused
+        hirsel.ai/public_crypto@0/ristretto/point_arithmetic
+        hirsel.ai/public_crypto@0/ristretto/scalar_arithmetic
+        hirsel.ai/public_crypto@0/ristretto/sqrt_ratio
+        hirsel.ai/public_crypto@0/ristretto/uniform_bytes
+        hirsel.ai/public_crypto@0/signatures/host_rules_agree_on_marked_signatures
+        hirsel.ai/public_crypto@0/signatures/host_rules_disagree_on_preaudit_signatures
+        hirsel.ai/public_crypto@0/signatures/public_identity_forgery
+        hirsel.ai/public_crypto@0/signatures/sdk_hashers
+        hirsel.ai/public_crypto@0/signatures/sr25519_accepts_signatures
+        hirsel.ai/public_crypto@0/signatures/sr25519_refuses_malformed
+        hirsel.ai/public_crypto@0/signatures/sr25519_separates_context_and_message
+        hirsel.ai/public_crypto@0/transcripts/merlin_crosses_blocks
+        hirsel.ai/public_crypto@0/transcripts/merlin_simple_protocol
+        hirsel.ai/public_crypto@0/zip215/reject_invalid_encodings_and_lengths
+        hirsel.ai/public_crypto@0/zip215/rfc8032
+        hirsel.ai/public_crypto@0/zip215/speccheck_invalid_scalars
+        hirsel.ai/public_crypto@0/zip215/speccheck_mixed_order
+        hirsel.ai/public_crypto@0/zip215/speccheck_noncanonical_signs
+        hirsel.ai/public_crypto@0/zip215/speccheck_small_order
+        hirsel.ai/public_crypto@0/zip215/zip215_hashes_the_original_encoding
+        hirsel.ai/public_crypto@0/zip215/zip215_torsion_and_aliases
       floors: '{".":39}'
       corpus: |-
         . --exact hirsel.ai/public_crypto@0/zip215/wycheproof_ed25519_cofactored
