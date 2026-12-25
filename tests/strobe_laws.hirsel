@@ -1,0 +1,145 @@
+fn next_byte(mut s: Strobe) {
+    s.pos += 1
+    if s.pos == R {
+        run_f(mut s)
+    }
+}
+
+fn reference_input(mut s: Strobe, data: Bytes, replace: bool) {
+    for b in data {
+        if replace {
+            s.st[s.pos] = b
+        } else {
+            s.st[s.pos] ^= b
+        }
+        next_byte(mut s)
+    }
+}
+
+fn reference_begin(mut s: Strobe, flags: u8) {
+    let old: u8 = int.truncate(s.begin)
+    s.begin = s.pos + 1
+    s.flags = flags
+    s.st[s.pos] ^= old
+    next_byte(mut s)
+    s.st[s.pos] ^= flags
+    next_byte(mut s)
+    if (flags & FLAG_C) != 0 && s.pos != 0 {
+        run_f(mut s)
+    }
+}
+
+fn reference_prf(mut s: Strobe, n: u64, mut out: Bytes) {
+    for _ in 0u64 .. n {
+        list.push(mut out, s.st[s.pos])
+        s.st[s.pos] = 0
+        next_byte(mut s)
+    }
+}
+
+fn same_state(a: Strobe, b: Strobe) {
+    assert(a.st == b.st && a.pos == b.pos && a.begin == b.begin && a.flags == b.flags)
+}
+
+fn split_operations(data: Bytes, first: u64, second: u64) {
+    let n = list.len(data)
+    let mut actual = new(b"split")
+    let mut expected = new(b"")
+    reference_input(mut expected, b"split", false)
+    let mut start = 0u64
+    let mut more = false
+    reference_begin(mut expected, FLAG_A)
+    for end in [first, second, n] {
+        let part = list.slice(data, start, end)
+        ad(mut actual, part, more)
+        reference_input(mut expected, part, false)
+        same_state(actual, expected)
+        more = true
+        start = end
+    }
+    start = 0
+    more = false
+    reference_begin(mut expected, FLAG_A | FLAG_C)
+    for end in [first, second, n] {
+        let part = list.slice(data, start, end)
+        key(mut actual, part, more)
+        reference_input(mut expected, part, true)
+        same_state(actual, expected)
+        more = true
+        start = end
+    }
+    let mut output: Bytes = [0x42u8]
+    let mut oracle: Bytes = [0x42u8]
+    start = 0
+    more = false
+    reference_begin(mut expected, FLAG_I | FLAG_A | FLAG_C)
+    for end in [first, second, n] {
+        prf(mut actual, end - start, more, mut output)
+        reference_prf(mut expected, end - start, mut oracle)
+        same_state(actual, expected)
+        assert(output == oracle)
+        more = true
+        start = end
+    }
+}
+
+fn reference_label(mut s: Strobe, label: Bytes, n: u64) {
+    reference_begin(mut s, FLAG_M | FLAG_A)
+    reference_input(mut s, label, false)
+    for i in 0u64 .. 4 {
+        s.st[s.pos] ^= int.truncate(n >> (8 * i))
+        next_byte(mut s)
+    }
+}
+
+fn reference_message(mut s: Strobe, label: Bytes, msg: Bytes) {
+    reference_label(mut s, label, list.len(msg))
+    reference_begin(mut s, FLAG_A)
+    reference_input(mut s, msg, false)
+}
+
+@test
+fn merlin_and_strobe_boundaries() -> Result[(), ()] {
+    let mut t = merlin.new(b"domain")
+    let mut s = new(b"")
+    reference_input(mut s, b"Merlin v1.0", false)
+    reference_message(mut s, b"dom-sep", b"domain")
+    let mut rng = std.rand.new(166, 1)
+    for n in [
+        0u64,
+        1u64,
+        7u64,
+        8u64,
+        9u64,
+        15u64,
+        16u64,
+        165u64,
+        166u64,
+        167u64,
+        168u64,
+        331u64,
+        332u64,
+        333u64,
+        1024u64,
+        4096u64,
+    ] {
+        let data = support.pattern(n, 37)
+        split_operations(data, 0, n)
+        let a = std.rand.below(mut rng, n + 1)
+        split_operations(data, a, a + std.rand.below(mut rng, n - a + 1))
+        merlin.append_message(mut t, b"msg", data)
+        reference_message(mut s, b"msg", data)
+        let mut actual: Bytes = list.new()
+        let mut oracle: Bytes = list.new()
+        merlin.challenge_bytes(mut t, b"out", n, mut actual)
+        reference_label(mut s, b"out", n)
+        reference_begin(mut s, FLAG_I | FLAG_A | FLAG_C)
+        reference_prf(mut s, n, mut oracle)
+        assert(actual == oracle)
+    }
+    let payload = support.pattern(333, 19)
+    for pos in 0u64 .. R {
+        split_operations(payload, pos, pos + R)
+    }
+    Ok(())
+}

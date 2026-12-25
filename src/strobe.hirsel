@@ -24,24 +24,66 @@ fn run_f(mut s: Strobe) noalloc {
     s.begin = 0
 }
 
-fn absorb(mut s: Strobe, data: Bytes) noalloc {
-    for i in 0u64 .. list.len(data) {
-        s.st[s.pos] ^= data[i]
-        s.pos += 1
-        if s.pos == R {
-            run_f(mut s)
-        }
+fn block_end(pos: u64, remaining: u64) -> u64 noalloc {
+    if remaining < R - pos {
+        pos + remaining
+    } else {
+        R
     }
 }
 
-fn overwrite(mut s: Strobe, data: Bytes) noalloc {
-    for i in 0u64 .. list.len(data) {
-        s.st[s.pos] = data[i]
-        s.pos += 1
-        if s.pos == R {
-            run_f(mut s)
-        }
+fn finish_block(mut s: Strobe, end: u64) noalloc {
+    s.pos = end
+    if end == R {
+        run_f(mut s)
     }
+}
+
+fn input_blockwise(mut s: Strobe, data: Bytes, replace: bool) noalloc {
+    let n = list.len(data)
+    let mut i = 0u64
+    while i < n {
+        let mut pos = s.pos
+        let end = block_end(pos, n - i)
+        while pos < end && (pos & 7) != 0 {
+            s.st[pos] = if replace {
+                data[i]
+            } else {
+                s.st[pos] ^ data[i]
+            }
+            pos += 1
+            i += 1
+        }
+        while end - pos >= 8 {
+            let word: u64 = list.word_le(data, i)
+            let value = if replace {
+                word
+            } else {
+                word ^ inline.word_le(s.st, pos)
+            }
+            inline.set_word_le(mut s.st, pos, value)
+            pos += 8
+            i += 8
+        }
+        while pos < end {
+            s.st[pos] = if replace {
+                data[i]
+            } else {
+                s.st[pos] ^ data[i]
+            }
+            pos += 1
+            i += 1
+        }
+        finish_block(mut s, end)
+    }
+}
+
+fn absorb(mut s: Strobe, data: Bytes) noalloc {
+    input_blockwise(mut s, data, false)
+}
+
+fn overwrite(mut s: Strobe, data: Bytes) noalloc {
+    input_blockwise(mut s, data, true)
 }
 
 fn begin_op(mut s: Strobe, flags: u8, more: bool) noalloc {
@@ -111,12 +153,27 @@ pub fn key(mut s: Strobe, data: Bytes, more: bool) noalloc {
 pub fn prf(mut s: Strobe, n: u64, more: bool, mut out: Bytes) {
     begin_op(mut s, FLAG_I | FLAG_A | FLAG_C, more)
     list.reserve(mut out, n)
-    for _ in 0u64 .. n {
-        list.push(mut out, s.st[s.pos])
-        s.st[s.pos] = 0
-        s.pos += 1
-        if s.pos == R {
-            run_f(mut s)
+    let mut remaining = n
+    while remaining > 0 {
+        let mut pos = s.pos
+        let end = block_end(pos, remaining)
+        remaining -= end - pos
+        while pos < end && (pos & 7) != 0 {
+            list.push(mut out, s.st[pos])
+            s.st[pos] = 0
+            pos += 1
         }
+        while end - pos >= 8 {
+            let word: u64 = inline.word_le(s.st, pos)
+            list.put_word_le(mut out, word)
+            inline.set_word_le(mut s.st, pos, 0u64)
+            pos += 8
+        }
+        while pos < end {
+            list.push(mut out, s.st[pos])
+            s.st[pos] = 0
+            pos += 1
+        }
+        finish_block(mut s, end)
     }
 }

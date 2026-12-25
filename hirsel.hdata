@@ -40,6 +40,7 @@ pkg_v1.Package(
     ],
     tests: Some(Tests(
         sources: [
+            ("tests/strobe_laws.hirsel", "strobe"),
             ("tests/support.hirsel", "support"),
             ("tests/hashes.hirsel", "hashes"),
             ("tests/transcripts.hirsel", "transcripts"),
