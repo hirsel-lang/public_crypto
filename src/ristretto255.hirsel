@@ -233,11 +233,19 @@ fn odd_multiples(p: Point) -> Inline[Cached, 8] noalloc {
     out
 }
 
+fn add_multiple(a: Point, tab: Inline[Cached, 8], d: u8) -> Factors noalloc {
+    add_cached(a, tab[int.widen((d & 0x7f) / 2)], d >= 0x80)
+}
+
 fn add_digit(mut k: Factors, tab: Inline[Cached, 8], d: u8) noalloc {
     if d == 0 {
         return
     }
-    k = add_cached(point(k), tab[int.widen((d & 0x7f) / 2)], d >= 0x80)
+    k = add_multiple(point(k), tab, d)
+}
+
+fn add_affine(a: Point, c: base_multiples.Affine, negative: bool) -> Factors noalloc {
+    add_factors(a, c.plus, c.minus, field25519.add(a.z, a.z), c.t2d, negative)
 }
 
 fn add_base_digit(mut k: Factors, d: u8) noalloc {
@@ -245,8 +253,7 @@ fn add_base_digit(mut k: Factors, d: u8) noalloc {
         return
     }
     let c = base_multiples.ODD[int.widen((d & 0x7f) / 2)]
-    let a = point(k)
-    k = add_factors(a, c.plus, c.minus, field25519.add(a.z, a.z), c.t2d, d >= 0x80)
+    k = add_affine(point(k), c, d >= 0x80)
 }
 
 const IDENTITY_FACTORS: Factors = Factors(
@@ -313,25 +320,186 @@ pub fn mul_base(s: scalar25519.Scalar) -> Point noalloc {
     point(k)
 }
 
-pub fn multiscalar_mul(scalars: List[scalar25519.Scalar], points: List[Point]) -> Point {
+fn strauss(scalars: List[scalar25519.Scalar], points: List[Point]) -> Point {
     let n = list.len(scalars)
-    assert(n == list.len(points))
     let mut digits: List[Inline[u8, 256]] = list.with_capacity(n)
     let mut tabs: List[Inline[Cached, 8]] = list.with_capacity(n)
+    let mut i = 0u64
     for j in 0u64 .. n {
-        list.push(mut digits, scalar25519.signed_digits(scalars[j], 5))
-        list.push(mut tabs, odd_multiples(points[j]))
+        if !scalar25519.equal(scalars[j], scalar25519.ZERO) {
+            let d = scalar25519.signed_digits(scalars[j], 5)
+            let count = digit_count(d)
+            if count > i {
+                i = count
+            }
+            list.push(mut digits, d)
+            list.push(mut tabs, odd_multiples(points[j]))
+        }
     }
     let mut k = IDENTITY_FACTORS
-    let mut i = 256u64
     while i > 0 {
         i -= 1
-        k = twice(k)
-        for j in 0u64 .. n {
-            add_digit(mut k, tabs[j], digits[j][i])
+        let mut end = list.len(digits)
+        while end > 0 && digits[end - 1][i] == 0 {
+            end -= 1
+        }
+        if end > 0 {
+            let mut acc = point(k)
+            for j in 0u64 .. end - 1 {
+                let d = digits[j][i]
+                if d != 0 {
+                    acc = point(add_multiple(acc, tabs[j], d))
+                }
+            }
+            k = add_multiple(acc, tabs[end - 1], digits[end - 1][i])
+        }
+        if i > 0 {
+            k = twice(k)
         }
     }
     point(k)
+}
+
+fn double_window(p: Point, width: u64) -> Point noalloc {
+    let mut k = double_factors(p.x, p.y, p.z)
+    for _ in 1u64 .. width {
+        k = twice(k)
+    }
+    point(k)
+}
+
+fn window_digits(s: scalar25519.Scalar, width: u64, count: u64) -> Inline[u8, 43] noalloc {
+    let data = scalar25519.encode(s)
+    let radix = 1u64 << width
+    let mut digits: Inline[u8, 43] = [0; 43]
+    let mut carry = 0u64
+    for i in 0u64 .. count {
+        let bit = i * width
+        let at = bit / 8
+        let mut bits: u64 = int.widen(data[at])
+        if at < 31 {
+            bits |= int.widen(data[at + 1]) << 8
+        }
+        let d = ((bits >> (bit % 8)) & (radix - 1)) + carry
+        carry = (d + radix / 2) >> width
+        digits[i] = int.truncate(256 + d - (carry << width))
+    }
+    digits
+}
+
+fn batch_affine(points: List[Point]) -> List[base_multiples.Affine] {
+    let n = list.len(points)
+    let mut products: List[field25519.Fe] = list.with_capacity(n)
+    let mut product = field25519.ONE
+    let mut j = n
+    while j > 0 {
+        j -= 1
+        list.push(mut products, product)
+        product = field25519.mul(product, points[j].z)
+    }
+    let mut inverse = field25519.invert(product)
+    let mut terms: List[base_multiples.Affine] = list.with_capacity(n)
+    for p in points {
+        let iz = field25519.mul(inverse, option.unwrap(list.pop(mut products)))
+        inverse = field25519.mul(inverse, p.z)
+        let x = field25519.mul(p.x, iz)
+        let y = field25519.mul(p.y, iz)
+        list.push(
+            mut terms,
+            base_multiples.Affine(
+                plus: field25519.add(y, x),
+                minus: field25519.sub(y, x),
+                t2d: field25519.mul(field25519.mul(p.t, iz), D2),
+            ),
+        )
+    }
+    terms
+}
+
+fn pippenger(scalars: List[scalar25519.Scalar], points: List[Point], width: u64) -> Point {
+    let n = list.len(scalars)
+    let count = 253 / width + 1
+    let mut digits: List[Inline[u8, 43]] = list.with_capacity(n)
+    let terms = batch_affine(points)
+    for s in scalars {
+        list.push(mut digits, window_digits(s, width, count))
+    }
+    let mut buckets: Inline[Point, 128] = [IDENTITY; 128]
+    let mut acc = IDENTITY
+    let mut started = false
+    let mut i = count
+    while i > 0 {
+        i -= 1
+        let mut used: Inline[bool, 128] = [false; 128]
+        let mut top = 0u64
+        for j in 0u64 .. n {
+            let d: u64 = int.widen(digits[j][i])
+            if d != 0 {
+                let negative = d >= 128
+                let magnitude = if negative {
+                    256 - d
+                } else {
+                    d
+                }
+                let b = magnitude - 1
+                if used[b] {
+                    buckets[b] = point(add_affine(buckets[b], terms[j], negative))
+                } else {
+                    buckets[b] = if negative {
+                        neg(points[j])
+                    } else {
+                        points[j]
+                    }
+                    used[b] = true
+                    if magnitude > top {
+                        top = magnitude
+                    }
+                }
+            }
+        }
+        if started {
+            acc = double_window(acc, width)
+        }
+        if top > 0 {
+            top -= 1
+            let mut sum = buckets[top]
+            acc = if started {
+                add(acc, sum)
+            } else {
+                sum
+            }
+            started = true
+            while top > 0 {
+                top -= 1
+                if used[top] {
+                    sum = add(sum, buckets[top])
+                }
+                acc = add(acc, sum)
+            }
+        }
+    }
+    acc
+}
+
+pub fn multiscalar_mul(scalars: List[scalar25519.Scalar], points: List[Point]) -> Point {
+    let n = list.len(scalars)
+    assert(n == list.len(points))
+    if n == 0 {
+        IDENTITY
+    } else if n == 1 {
+        mul(scalars[0], points[0])
+    } else if n < 160 {
+        strauss(scalars, points)
+    } else {
+        let width = if n < 224 {
+            6u64
+        } else if n < 512 {
+            7u64
+        } else {
+            8u64
+        }
+        pippenger(scalars, points, width)
+    }
 }
 
 fn elligator(t: field25519.Fe) -> Point noalloc {

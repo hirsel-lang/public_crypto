@@ -314,3 +314,42 @@ fn point_arithmetic() -> Result[(), ()] {
     assert(encoded(ristretto255.mul(scalar25519.ZERO, p)) == support.hex(MULTIPLES[0]))
     Ok(())
 }
+
+@test
+fn multiscalar_prefixes() -> Result[(), ()] {
+    let sizes: Inline[u64, 16] = [0, 1, 2, 3, 4, 8, 16, 32, 64, 128, 159, 160, 223, 224, 256, 512]
+    let minus_one = scalar(MINUS_ONE_HEX)
+    let high = scalar("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0f")
+    let mut scalars: List[scalar25519.Scalar] = list.with_capacity(512)
+    let mut points: List[ristretto255.Point] = list.with_capacity(512)
+    let mut expected = scalar25519.ZERO
+    let mut p = ristretto255.BASEPOINT
+    for n in sizes {
+        for i in list.len(points) .. n {
+            let s = match i % 11 {
+                0 => minus_one,
+                1 => scalar25519.ONE,
+                2 => scalar25519.ZERO,
+                3 => high,
+                4 => scalar25519.from_u64(128),
+                _ => scalar25519.from_wide(support.wide(support.pattern(64, int.truncate(i)))),
+            }
+            let weight = (i + 1) % 17
+            if weight == 0 {
+                p = ristretto255.IDENTITY
+            }
+            list.push(mut points, p)
+            list.push(mut scalars, s)
+            expected = scalar25519.add(expected, scalar25519.mul(s, scalar25519.from_u64(weight)))
+            p = ristretto255.add(p, ristretto255.BASEPOINT)
+        }
+        assert(
+            encoded(ristretto255.multiscalar_mul(scalars, points))
+                == encoded(ristretto255.mul_base(expected)),
+        )
+    }
+    let mut zeros: List[scalar25519.Scalar] = list.with_capacity(list.len(points))
+    list.fill(mut zeros, list.len(points), scalar25519.ZERO)
+    assert(encoded(ristretto255.multiscalar_mul(zeros, points)) == support.hex(MULTIPLES[0]))
+    Ok(())
+}
