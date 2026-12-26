@@ -252,11 +252,3 @@ pub fn keccak256(input: Bytes) -> Inline[u8, 32] noalloc {
 pub fn keccak512(input: Bytes) -> Inline[u8, 64] noalloc {
     digest(Keccak512, input)
 }
-
-pub fn sha3_256(input: Bytes) -> Inline[u8, 32] noalloc {
-    first32(digest(Sha3_256, input))
-}
-
-pub fn sha3_512(input: Bytes) -> Inline[u8, 64] noalloc {
-    digest(Sha3_512, input)
-}

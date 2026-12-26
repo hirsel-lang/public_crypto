@@ -128,7 +128,7 @@ fn blake2b_parameter_refusals() -> Result[(), ()] {
     Ok(())
 }
 
-fn keccak_streamed(v: keccak.Variant, input: Bytes, cut: u64) -> Bytes {
+pkg fn keccak_streamed(v: keccak.Variant, input: Bytes, cut: u64) -> Bytes {
     let mut s = keccak.start(v)
     let n = list.len(input)
     let at = if cut < n {
@@ -233,10 +233,9 @@ fn keccak_and_sha3_domains() -> Result[(), ()] {
         let input = support.pattern(n, seed)
         assert(support.bytes32(keccak.keccak256(input)) == support.hex(k256))
         assert(support.prefix(keccak.keccak512(input), 64) == support.hex(k512))
-        assert(support.bytes32(keccak.sha3_256(input)) == support.hex(s256))
-        assert(support.prefix(keccak.sha3_512(input), 64) == support.hex(s512))
         for k in 0u64 .. 5 {
             assert(keccak_streamed(Keccak256, input, cuts[k]) == support.hex(k256))
+            assert(keccak_streamed(Sha3_256, input, cuts[k]) == support.hex(s256))
             assert(keccak_streamed(Sha3_512, input, cuts[k]) == support.hex(s512))
         }
     }
@@ -246,8 +245,8 @@ fn keccak_and_sha3_domains() -> Result[(), ()] {
 @test
 fn sha3_matches_core() -> Result[(), ()] {
     let input = support.pattern(300, 9)
-    assert(keccak.sha3_256(input) == sha3.hash256(input))
-    assert(keccak.sha3_512(input) == sha3.hash512(input))
+    assert(keccak_streamed(Sha3_256, input, 136) == support.bytes32(sha3.hash256(input)))
+    assert(keccak_streamed(Sha3_512, input, 72) == support.prefix(sha3.hash512(input), 64))
     Ok(())
 }
 

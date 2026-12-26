@@ -51,8 +51,8 @@ fn sha3_published_answers() -> Result[(), ()] {
         } else {
             support.hex(row[0])
         }
-        assert(support.bytes32(keccak.sha3_256(input)) == support.hex(row[1]))
-        assert(support.prefix(keccak.sha3_512(input), 64) == support.hex(row[2]))
+        assert(hashes.keccak_streamed(Sha3_256, input, 135) == support.hex(row[1]))
+        assert(hashes.keccak_streamed(Sha3_512, input, 71) == support.hex(row[2]))
     }
     Ok(())
 }
