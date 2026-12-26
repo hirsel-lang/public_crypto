@@ -57,6 +57,7 @@ jobs:
         hirsel.ai/public_crypto@0/signatures/sr25519_accepts_signatures
         hirsel.ai/public_crypto@0/signatures/sr25519_refuses_malformed
         hirsel.ai/public_crypto@0/signatures/sr25519_separates_context_and_message
+        hirsel.ai/public_crypto@0/strobe/merlin_and_strobe_boundaries
         hirsel.ai/public_crypto@0/transcripts/merlin_crosses_blocks
         hirsel.ai/public_crypto@0/transcripts/merlin_simple_protocol
         hirsel.ai/public_crypto@0/zip215/reject_invalid_encodings_and_lengths
@@ -67,7 +68,7 @@ jobs:
         hirsel.ai/public_crypto@0/zip215/speccheck_small_order
         hirsel.ai/public_crypto@0/zip215/zip215_hashes_the_original_encoding
         hirsel.ai/public_crypto@0/zip215/zip215_torsion_and_aliases
-      floors: '{".":44}'
+      floors: '{".":45}'
       corpus: |-
         . --exact hirsel.ai/public_crypto@0/zip215/wycheproof_ed25519_cofactored
       corpus-required: |-
