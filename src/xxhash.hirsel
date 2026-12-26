@@ -8,14 +8,49 @@ const P4: u64 = 0x85ebca77c2b2ae63
 
 const P5: u64 = 0x27d4eb2f165667c5
 
+fn accumulate(acc: u64, scaled: u64) -> u64 noalloc {
+    int.wrapping_mul(int.rotate_left(int.wrapping_add(acc, scaled), 31), P1)
+}
+
 fn round(acc: u64, lane: u64) -> u64 noalloc {
-    let x = int.wrapping_add(acc, int.wrapping_mul(lane, P2))
-    int.wrapping_mul(int.rotate_left(x, 31), P1)
+    accumulate(acc, int.wrapping_mul(lane, P2))
 }
 
 fn merge(acc: u64, lane: u64) -> u64 noalloc {
     let x = acc ^ round(0, lane)
     int.wrapping_add(int.wrapping_mul(x, P1), P4)
+}
+
+fn fold(v1: u64, v2: u64, v3: u64, v4: u64) -> u64 noalloc {
+    let mut h = int.wrapping_add(
+        int.wrapping_add(int.rotate_left(v1, 1), int.rotate_left(v2, 7)),
+        int.wrapping_add(int.rotate_left(v3, 12), int.rotate_left(v4, 18)),
+    )
+    h = merge(h, v1)
+    h = merge(h, v2)
+    h = merge(h, v3)
+    merge(h, v4)
+}
+
+fn tail64(h: u64, x: u64) -> u64 noalloc {
+    int.wrapping_add(int.wrapping_mul(int.rotate_left(h ^ x, 27), P1), P4)
+}
+
+fn tail32(h: u64, x: u64) -> u64 noalloc {
+    int.wrapping_add(int.wrapping_mul(int.rotate_left(h ^ x, 23), P2), P3)
+}
+
+fn tail8(h: u64, x: u64) -> u64 noalloc {
+    int.wrapping_mul(int.rotate_left(h ^ x, 11), P1)
+}
+
+fn avalanche(value: u64) -> u64 noalloc {
+    let mut h = value
+    h ^= h >> 33
+    h = int.wrapping_mul(h, P2)
+    h ^= h >> 29
+    h = int.wrapping_mul(h, P3)
+    h ^ (h >> 32)
 }
 
 pub fn xxh64(seed: u64, input: Bytes) -> u64 noalloc {
@@ -28,50 +63,32 @@ pub fn xxh64(seed: u64, input: Bytes) -> u64 noalloc {
         let mut v3 = seed
         let mut v4 = int.wrapping_sub(seed, P1)
         while at + 32 <= n {
-            v1 = int.wrapping_add(v1, int.wrapping_mul(list.word_le(input, at), P2))
-            v1 = int.wrapping_mul(int.rotate_left(v1, 31), P1)
-            v2 = int.wrapping_add(v2, int.wrapping_mul(list.word_le(input, at + 8), P2))
-            v2 = int.wrapping_mul(int.rotate_left(v2, 31), P1)
-            v3 = int.wrapping_add(v3, int.wrapping_mul(list.word_le(input, at + 16), P2))
-            v3 = int.wrapping_mul(int.rotate_left(v3, 31), P1)
-            v4 = int.wrapping_add(v4, int.wrapping_mul(list.word_le(input, at + 24), P2))
-            v4 = int.wrapping_mul(int.rotate_left(v4, 31), P1)
+            v1 = round(v1, list.word_le(input, at))
+            v2 = round(v2, list.word_le(input, at + 8))
+            v3 = round(v3, list.word_le(input, at + 16))
+            v4 = round(v4, list.word_le(input, at + 24))
             at += 32
         }
-        h = int.wrapping_add(
-            int.wrapping_add(int.rotate_left(v1, 1), int.rotate_left(v2, 7)),
-            int.wrapping_add(int.rotate_left(v3, 12), int.rotate_left(v4, 18)),
-        )
-        h = merge(h, v1)
-        h = merge(h, v2)
-        h = merge(h, v3)
-        h = merge(h, v4)
+        h = fold(v1, v2, v3, v4)
     } else {
         h = int.wrapping_add(seed, P5)
     }
     h = int.wrapping_add(h, n)
     while at + 8 <= n {
-        h ^= round(0, list.word_le(input, at))
-        h = int.wrapping_add(int.wrapping_mul(int.rotate_left(h, 27), P1), P4)
+        h = tail64(h, round(0, list.word_le(input, at)))
         at += 8
     }
     if at + 4 <= n {
         let w: u32 = list.word_le(input, at)
-        h ^= int.wrapping_mul(int.widen(w), P1)
-        h = int.wrapping_add(int.wrapping_mul(int.rotate_left(h, 23), P2), P3)
+        h = tail32(h, int.wrapping_mul(int.widen(w), P1))
         at += 4
     }
     while at < n {
         let b: u64 = int.widen(input[at])
-        h ^= int.wrapping_mul(b, P5)
-        h = int.wrapping_mul(int.rotate_left(h, 11), P1)
+        h = tail8(h, int.wrapping_mul(b, P5))
         at += 1
     }
-    h ^= h >> 33
-    h = int.wrapping_mul(h, P2)
-    h ^= h >> 29
-    h = int.wrapping_mul(h, P3)
-    h ^ (h >> 32)
+    avalanche(h)
 }
 
 pub fn twox64(input: Bytes) -> Inline[u8, 8] noalloc {
@@ -81,17 +98,149 @@ pub fn twox64(input: Bytes) -> Inline[u8, 8] noalloc {
 }
 
 pub fn twox128(input: Bytes) -> Inline[u8, 16] noalloc {
-    let mut out: Inline[u8, 16] = [0; 16]
-    for i in 0u64 .. 2 {
-        inline.set_word_le(mut out, i * 8, xxh64(i, input))
+    let n = list.len(input)
+    let mut at = 0u64
+    let mut h0 = P5
+    let mut h1 = P5 + 1
+    if n >= 32 {
+        let mut a0 = int.wrapping_add(P1, P2)
+        let mut b0 = P2
+        let mut c0 = 0u64
+        let mut d0 = int.wrapping_sub(0u64, P1)
+        let mut a1 = int.wrapping_add(P1, P2) + 1
+        let mut b1 = P2 + 1
+        let mut c1 = 1u64
+        let mut d1 = int.wrapping_sub(1u64, P1)
+        while at + 32 <= n {
+            let w0 = int.wrapping_mul(list.word_le(input, at), P2)
+            a0 = accumulate(a0, w0)
+            a1 = accumulate(a1, w0)
+            let w1 = int.wrapping_mul(list.word_le(input, at + 8), P2)
+            b0 = accumulate(b0, w1)
+            b1 = accumulate(b1, w1)
+            let w2 = int.wrapping_mul(list.word_le(input, at + 16), P2)
+            c0 = accumulate(c0, w2)
+            c1 = accumulate(c1, w2)
+            let w3 = int.wrapping_mul(list.word_le(input, at + 24), P2)
+            d0 = accumulate(d0, w3)
+            d1 = accumulate(d1, w3)
+            at += 32
+        }
+        h0 = fold(a0, b0, c0, d0)
+        h1 = fold(a1, b1, c1, d1)
     }
+    h0 = int.wrapping_add(h0, n)
+    h1 = int.wrapping_add(h1, n)
+    while at + 8 <= n {
+        let x = round(0, list.word_le(input, at))
+        h0 = tail64(h0, x)
+        h1 = tail64(h1, x)
+        at += 8
+    }
+    if at + 4 <= n {
+        let w: u32 = list.word_le(input, at)
+        let x = int.wrapping_mul(int.widen(w), P1)
+        h0 = tail32(h0, x)
+        h1 = tail32(h1, x)
+        at += 4
+    }
+    while at < n {
+        let x = int.wrapping_mul(int.widen(input[at]), P5)
+        h0 = tail8(h0, x)
+        h1 = tail8(h1, x)
+        at += 1
+    }
+    let mut out: Inline[u8, 16] = [0; 16]
+    inline.set_word_le(mut out, 0, avalanche(h0))
+    inline.set_word_le(mut out, 8, avalanche(h1))
     out
 }
 
 pub fn twox256(input: Bytes) -> Inline[u8, 32] noalloc {
-    let mut out: Inline[u8, 32] = [0; 32]
-    for i in 0u64 .. 4 {
-        inline.set_word_le(mut out, i * 8, xxh64(i, input))
+    let n = list.len(input)
+    let mut at = 0u64
+    let mut h0 = P5
+    let mut h1 = P5 + 1
+    let mut h2 = P5 + 2
+    let mut h3 = P5 + 3
+    if n >= 32 {
+        let mut a0 = int.wrapping_add(P1, P2)
+        let mut b0 = P2
+        let mut c0 = 0u64
+        let mut d0 = int.wrapping_sub(0u64, P1)
+        let mut a1 = int.wrapping_add(P1, P2) + 1
+        let mut b1 = P2 + 1
+        let mut c1 = 1u64
+        let mut d1 = int.wrapping_sub(1u64, P1)
+        let mut a2 = int.wrapping_add(P1, P2) + 2
+        let mut b2 = P2 + 2
+        let mut c2 = 2u64
+        let mut d2 = int.wrapping_sub(2u64, P1)
+        let mut a3 = int.wrapping_add(P1, P2) + 3
+        let mut b3 = P2 + 3
+        let mut c3 = 3u64
+        let mut d3 = int.wrapping_sub(3u64, P1)
+        while at + 32 <= n {
+            let w0 = int.wrapping_mul(list.word_le(input, at), P2)
+            a0 = accumulate(a0, w0)
+            a1 = accumulate(a1, w0)
+            a2 = accumulate(a2, w0)
+            a3 = accumulate(a3, w0)
+            let w1 = int.wrapping_mul(list.word_le(input, at + 8), P2)
+            b0 = accumulate(b0, w1)
+            b1 = accumulate(b1, w1)
+            b2 = accumulate(b2, w1)
+            b3 = accumulate(b3, w1)
+            let w2 = int.wrapping_mul(list.word_le(input, at + 16), P2)
+            c0 = accumulate(c0, w2)
+            c1 = accumulate(c1, w2)
+            c2 = accumulate(c2, w2)
+            c3 = accumulate(c3, w2)
+            let w3 = int.wrapping_mul(list.word_le(input, at + 24), P2)
+            d0 = accumulate(d0, w3)
+            d1 = accumulate(d1, w3)
+            d2 = accumulate(d2, w3)
+            d3 = accumulate(d3, w3)
+            at += 32
+        }
+        h0 = fold(a0, b0, c0, d0)
+        h1 = fold(a1, b1, c1, d1)
+        h2 = fold(a2, b2, c2, d2)
+        h3 = fold(a3, b3, c3, d3)
     }
+    h0 = int.wrapping_add(h0, n)
+    h1 = int.wrapping_add(h1, n)
+    h2 = int.wrapping_add(h2, n)
+    h3 = int.wrapping_add(h3, n)
+    while at + 8 <= n {
+        let x = round(0, list.word_le(input, at))
+        h0 = tail64(h0, x)
+        h1 = tail64(h1, x)
+        h2 = tail64(h2, x)
+        h3 = tail64(h3, x)
+        at += 8
+    }
+    if at + 4 <= n {
+        let w: u32 = list.word_le(input, at)
+        let x = int.wrapping_mul(int.widen(w), P1)
+        h0 = tail32(h0, x)
+        h1 = tail32(h1, x)
+        h2 = tail32(h2, x)
+        h3 = tail32(h3, x)
+        at += 4
+    }
+    while at < n {
+        let x = int.wrapping_mul(int.widen(input[at]), P5)
+        h0 = tail8(h0, x)
+        h1 = tail8(h1, x)
+        h2 = tail8(h2, x)
+        h3 = tail8(h3, x)
+        at += 1
+    }
+    let mut out: Inline[u8, 32] = [0; 32]
+    inline.set_word_le(mut out, 0, avalanche(h0))
+    inline.set_word_le(mut out, 8, avalanche(h1))
+    inline.set_word_le(mut out, 16, avalanche(h2))
+    inline.set_word_le(mut out, 24, avalanche(h3))
     out
 }

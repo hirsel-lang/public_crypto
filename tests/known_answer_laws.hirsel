@@ -121,3 +121,60 @@ fn curve_arithmetic_at_the_ends_of_its_ranges() -> Result[(), ()] {
     }
     Ok(())
 }
+
+fn hash_inputs() -> Bytes {
+    let mut data: Bytes = list.with_capacity(65538)
+    for i in 0u64 .. 65538 {
+        list.push(mut data, int.truncate(i * 173 + i / 7))
+    }
+    data
+}
+
+fn hash_lengths() -> List[u64] {
+    let mut lengths: List[u64] = list.new()
+    for n in 0u64 .. 513 {
+        list.push(mut lengths, n)
+    }
+    list.append(mut lengths, [4096, 65536, 65537])
+    lengths
+}
+
+@test
+fn twox_matches_independent_seeds() -> Result[(), ()] {
+    let data = hash_inputs()
+    for n in hash_lengths() {
+        let input = list.slice(data, 1, n + 1)
+        let half = xxhash.twox128(input)
+        let wide = xxhash.twox256(input)
+        for seed in 0u64 .. 4 {
+            let expected = xxhash.xxh64(seed, input)
+            assert(inline.word_le(wide, seed * 8) == expected)
+            if seed < 2 {
+                assert(inline.word_le(half, seed * 8) == expected)
+            }
+        }
+    }
+    Ok(())
+}
+
+/// SHA3-256 of concatenated hashlib.blake2b answers, unkeyed 32 then keyed 64 per input.
+@test
+fn blake2b_matches_hashlib_across_block_boundaries() -> Result[(), ()] {
+    let data = hash_inputs()
+    let mut answers: Bytes = list.new()
+    for n in hash_lengths() {
+        let input = list.slice(data, 1, n + 1)
+        let digest = blake2b.hash256(input)
+        list.append(mut answers, inline.as_list(digest))
+        let mut keyed = result.unwrap(blake2b.start_keyed(64, b"key"))
+        blake2b.update(mut keyed, list.slice(input, 0, n / 3))
+        blake2b.update(mut keyed, list.slice(input, n / 3, n))
+        let full = blake2b.finish(keyed)
+        list.append(mut answers, inline.as_list(full))
+    }
+    assert(
+        support.bytes32(sha3.hash256(answers))
+            == support.hex("08abfba613f6ad344f48c8c2107984c182ba422861bdc139614a23edbcfeea7a"),
+    )
+    Ok(())
+}
