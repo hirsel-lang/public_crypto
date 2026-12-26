@@ -233,20 +233,39 @@ fn odd_multiples(p: Point) -> Inline[Cached, 8] noalloc {
     out
 }
 
-fn add_digit(k: Factors, tab: Inline[Cached, 8], d: u8) -> Factors noalloc {
+fn add_digit(mut k: Factors, tab: Inline[Cached, 8], d: u8) noalloc {
     if d == 0 {
-        return k
+        return
     }
-    add_cached(point(k), tab[int.widen((d & 0x7f) / 2)], d >= 0x80)
+    k = add_cached(point(k), tab[int.widen((d & 0x7f) / 2)], d >= 0x80)
 }
 
-fn add_base_digit(k: Factors, d: u8) -> Factors noalloc {
+fn add_base_digit(mut k: Factors, d: u8) noalloc {
     if d == 0 {
-        return k
+        return
     }
     let c = base_multiples.ODD[int.widen((d & 0x7f) / 2)]
     let a = point(k)
-    add_factors(a, c.plus, c.minus, field25519.add(a.z, a.z), c.t2d, d >= 0x80)
+    k = add_factors(a, c.plus, c.minus, field25519.add(a.z, a.z), c.t2d, d >= 0x80)
+}
+
+const IDENTITY_FACTORS: Factors = Factors(
+    e: field25519.ZERO,
+    f: field25519.ONE,
+    g: field25519.ONE,
+    h: field25519.ONE,
+)
+
+fn twice(k: Factors) -> Factors noalloc {
+    double_factors(field25519.mul(k.e, k.f), field25519.mul(k.g, k.h), field25519.mul(k.f, k.g))
+}
+
+fn digit_count(digits: Inline[u8, 256]) -> u64 noalloc {
+    let mut i = 256u64
+    while i > 0 && digits[i - 1] == 0 {
+        i -= 1
+    }
+    i
 }
 
 // a * p + b * B for the base point B. Variable time, as are all the multiplications here:
@@ -255,26 +274,43 @@ pkg fn mul_with_base(a: scalar25519.Scalar, p: Point, b: scalar25519.Scalar) -> 
     let digits = scalar25519.signed_digits(a, 5)
     let base_digits = scalar25519.signed_digits(b, 7)
     let tab = odd_multiples(p)
-    let mut k = Factors(e: field25519.ZERO, f: field25519.ONE, g: field25519.ONE, h: field25519.ONE)
+    let mut k = IDENTITY_FACTORS
     let mut i = 256u64
+    while i > 0 && digits[i - 1] == 0 && base_digits[i - 1] == 0 {
+        i -= 1
+    }
     while i > 0 {
         i -= 1
-        k = double_factors(
-            field25519.mul(k.e, k.f),
-            field25519.mul(k.g, k.h),
-            field25519.mul(k.f, k.g),
-        )
-        k = add_base_digit(add_digit(k, tab, digits[i]), base_digits[i])
+        k = twice(k)
+        add_digit(mut k, tab, digits[i])
+        add_base_digit(mut k, base_digits[i])
     }
     point(k)
 }
 
 pub fn mul(s: scalar25519.Scalar, p: Point) -> Point noalloc {
-    mul_with_base(s, p, scalar25519.ZERO)
+    let digits = scalar25519.signed_digits(s, 5)
+    let tab = odd_multiples(p)
+    let mut k = IDENTITY_FACTORS
+    let mut i = digit_count(digits)
+    while i > 0 {
+        i -= 1
+        k = twice(k)
+        add_digit(mut k, tab, digits[i])
+    }
+    point(k)
 }
 
 pub fn mul_base(s: scalar25519.Scalar) -> Point noalloc {
-    mul_with_base(scalar25519.ZERO, IDENTITY, s)
+    let digits = scalar25519.signed_digits(s, 7)
+    let mut k = IDENTITY_FACTORS
+    let mut i = digit_count(digits)
+    while i > 0 {
+        i -= 1
+        k = twice(k)
+        add_base_digit(mut k, digits[i])
+    }
+    point(k)
 }
 
 pub fn multiscalar_mul(scalars: List[scalar25519.Scalar], points: List[Point]) -> Point {
@@ -286,17 +322,16 @@ pub fn multiscalar_mul(scalars: List[scalar25519.Scalar], points: List[Point]) -
         list.push(mut digits, scalar25519.signed_digits(scalars[j], 5))
         list.push(mut tabs, odd_multiples(points[j]))
     }
-    let mut acc = IDENTITY
+    let mut k = IDENTITY_FACTORS
     let mut i = 256u64
     while i > 0 {
         i -= 1
-        let mut k = double_factors(acc.x, acc.y, acc.z)
+        k = twice(k)
         for j in 0u64 .. n {
-            k = add_digit(k, tabs[j], digits[j][i])
+            add_digit(mut k, tabs[j], digits[j][i])
         }
-        acc = point(k)
     }
-    acc
+    point(k)
 }
 
 fn elligator(t: field25519.Fe) -> Point noalloc {

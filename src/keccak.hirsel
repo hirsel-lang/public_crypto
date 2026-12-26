@@ -178,7 +178,7 @@ pub fn width(s: Sponge) -> u64 noalloc {
     s.width
 }
 
-pub fn update(mut s: Sponge, input: Bytes) noalloc {
+fn absorb_part(mut s: Sponge, input: Bytes) noalloc {
     let n = list.len(input)
     let mut i = 0u64
     while i < n {
@@ -192,11 +192,30 @@ pub fn update(mut s: Sponge, input: Bytes) noalloc {
             s.at += 1
             i += 1
         }
-        if s.at == s.rate {
-            permute(mut s.a)
-            s.at = 0
-        }
     }
+}
+
+pub fn update(mut s: Sponge, input: Bytes) noalloc {
+    let n = list.len(input)
+    let mut i = 0u64
+    if s.at != 0 {
+        i = s.rate - s.at
+        if n < i {
+            absorb_part(mut s, input)
+            return
+        }
+        absorb_part(mut s, list.slice(input, 0, i))
+        permute(mut s.a)
+        s.at = 0
+    }
+    while n - i >= s.rate {
+        for j in 0u64 .. s.rate / 8 {
+            s.a[j] ^= list.word_le(input, i + j * 8)
+        }
+        permute(mut s.a)
+        i += s.rate
+    }
+    absorb_part(mut s, list.slice(input, i, n))
 }
 
 pub fn finish(s: Sponge) -> Inline[u8, 64] noalloc {
