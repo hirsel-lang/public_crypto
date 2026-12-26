@@ -1,0 +1,54 @@
+pub type Signature {
+    key: Bytes,
+    message: Bytes,
+    signature: Bytes,
+}
+
+pub fn hex(text: String) -> Bytes {
+    let mut out: Bytes = list.with_capacity(string.byte_len(text) / 2)
+    assert(std.hex.decode(mut out, string.as_bytes(text)))
+    take out
+}
+
+pub fn sha_abc() -> Signature {
+    Signature(
+        key: hex("ec172b93ad5e563bf4932c70e1245034c35467ef2efd4d64ebf819683467e2bf"),
+        message: hex(
+            "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f",
+        ),
+        signature: hex(
+            "dc2a4459e7369633a52b1bf277839a00201009a3efbf3ecb69bea2186c26b58909351fc9ac90b3ecfdfbc7c66431e0303dca179c138ac17ad9bef1177331a704",
+        ),
+    )
+}
+
+pub fn verify(v: Signature, zip215: bool) -> bool {
+    if zip215 {
+        public_crypto.ed25519_zip215.verify(v.key, v.message, v.signature)
+    } else {
+        ed25519.verify(v.key, v.message, v.signature)
+    }
+}
+
+pub fn bob_public() -> Bytes {
+    hex("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f")
+}
+
+pub fn alice() -> Result[secret.AgreementKey, KeyError] {
+    let tape = provide
+        .random_tape(hex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a"))
+    let mut public: Bytes = list.with_capacity(32)
+    let key = secret.agreement_key(tape, X25519, mut public)?
+    assert(public == hex("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"))
+    Ok(take key)
+}
+
+pub fn check_agreement(key: secret.AgreementKey, peer: Bytes) -> Result[(), KeyError] {
+    let expected = hex("4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742")
+    let shared = secret.agree_with(key, peer, "mac")?
+    let Ok(tag) = secret.hmac_sha256(shared, peer) else {
+        return Error(Denied)
+    }
+    assert(tag == std.hmac.sha256(expected, peer))
+    Ok(())
+}

@@ -16,6 +16,13 @@ pkg_v1.Lock(
             ),
             edges: ["hirsel.ai/encodings@1", "std@1"],
         )),
+        ("local/public_crypto_bench@1", LockRow(
+            kind: Member(
+                version: "1.0.0",
+                dir: "bench",
+            ),
+            edges: ["hirsel.ai/public_crypto@0", "std@1"],
+        )),
         ("std@1", LockRow(
             kind: Toolchain,
             edges: [],

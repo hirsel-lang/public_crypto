@@ -1,0 +1,46 @@
+pub type BenchError = Usage | Agreement(KeyError) | Output(WriteError)
+
+fn verify(c: Clock, zip215: bool, n: u64) -> u64 {
+    let v = vectors.sha_abc()
+    assert(vectors.verify(v, zip215))
+    let start = host.mono_ns(c)
+    for _ in 0 .. n {
+        assert(vectors.verify(v, zip215))
+    }
+    host.mono_ns(c) - start
+}
+
+fn agree(c: Clock, n: u64) -> Result[u64, KeyError] {
+    let key = vectors.alice()?
+    let peer = vectors.bob_public()
+    vectors.check_agreement(key, peer)?
+    let start = host.mono_ns(c)
+    for _ in 0 .. n {
+        let _ = secret.agree_with(key, peer, "mac")?
+    }
+    Ok(host.mono_ns(c) - start)
+}
+
+pub fn main(argv: Args, c: Clock, out: Stdout) -> Result[(), BenchError] waits {
+    let (Some(name), Some(count)) = (args.get(argv, 0), args.get(argv, 1)) else {
+        return Error(Usage)
+    }
+    let Ok(n): Result[u64, ParseError] = int.parse(count) else {
+        return Error(Usage)
+    }
+    if args.len(argv) != 2 || n == 0 {
+        return Error(Usage)
+    }
+    let (elapsed, width) = if name == "ed25519" || name == "zip215" {
+        (verify(c, name == "zip215", n), 64u64)
+    } else if name == "x25519" {
+        (agree(c, n) ?=> Agreement, 32u64)
+    } else {
+        return Error(Usage)
+    }
+    stdout.write(
+        out, "{\"workload\":\"\(name)\",\"operations\":\(n),\"bytes_per_op\":\(width),\"warmup\":1,\"elapsed_ns\":\(elapsed)}\n",
+    )
+        ?=> Output
+    Ok(())
+}
