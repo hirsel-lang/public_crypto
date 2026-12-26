@@ -1,16 +1,26 @@
-const IV: Inline[
-    u64,
-    8,
-] = [
-    0x6a09e667f3bcc908,
-    0xbb67ae8584caa73b,
-    0x3c6ef372fe94f82b,
-    0xa54ff53a5f1d36f1,
-    0x510e527fade682d1,
-    0x9b05688c2b3e6c1f,
-    0x1f83d9abfb41bd6b,
-    0x5be0cd19137e2179,
-]
+const IV0: u64 = 0x6a09e667f3bcc908
+
+const IV1: u64 = 0xbb67ae8584caa73b
+
+const IV2: u64 = 0x3c6ef372fe94f82b
+
+const IV3: u64 = 0xa54ff53a5f1d36f1
+
+const IV4: u64 = 0x510e527fade682d1
+
+const IV5: u64 = 0x9b05688c2b3e6c1f
+
+const IV6: u64 = 0x1f83d9abfb41bd6b
+
+const IV7: u64 = 0x5be0cd19137e2179
+
+const R32: Inline[u8, 16] = [4, 5, 6, 7, 0, 1, 2, 3, 12, 13, 14, 15, 8, 9, 10, 11]
+
+const R24: Inline[u8, 16] = [3, 4, 5, 6, 7, 0, 1, 2, 11, 12, 13, 14, 15, 8, 9, 10]
+
+const R16: Inline[u8, 16] = [2, 3, 4, 5, 6, 7, 0, 1, 10, 11, 12, 13, 14, 15, 8, 9]
+
+const ZERO_BLOCK: Inline[u8, 128] = [0; 128]
 
 pub type Error: key = Width | KeyLength
 
@@ -23,121 +33,934 @@ pub opaque type State {
     width: u64
 }
 
-fn round(
-    mut v: Inline[u64, 16],
-    x0: u64,
-    x1: u64,
-    x2: u64,
-    x3: u64,
-    x4: u64,
-    x5: u64,
-    x6: u64,
-    x7: u64,
-    x8: u64,
-    x9: u64,
-    x10: u64,
-    x11: u64,
-    x12: u64,
-    x13: u64,
-    x14: u64,
-    x15: u64,
+fn compress_zero(mut h: Inline[u64, 8], low: u64, high: u64, last: bool) noalloc {
+    let mut a0: Simd[u64, 2] = inline.lanes(h, 0)
+    let mut a1: Simd[u64, 2] = inline.lanes(h, 2)
+    let mut b0: Simd[u64, 2] = inline.lanes(h, 4)
+    let mut b1: Simd[u64, 2] = inline.lanes(h, 6)
+    let mut c0: Simd[u64, 2] = simd.from([IV0, IV1])
+    let mut c1: Simd[u64, 2] = simd.from([IV2, IV3])
+    let mut d0: Simd[u64, 2] = simd.from([IV4 ^ low, IV5 ^ high])
+    let f0 = if last {
+        ~IV6
+    } else {
+        IV6
+    }
+    let mut d1: Simd[u64, 2] = simd.from([f0, IV7])
+    let r32: Simd[u8, 16] = simd.from(R32)
+    let r24: Simd[u8, 16] = simd.from(R24)
+    let r16: Simd[u8, 16] = simd.from(R16)
+    for _ in 0u64 .. 12 {
+        a0 = simd.wrapping_add(a0, b0)
+        a1 = simd.wrapping_add(a1, b1)
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c0)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c1)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(a0, b0)
+        a1 = simd.wrapping_add(a1, b1)
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let bx0 = b0 ^ c0
+        let bx1 = b1 ^ c1
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let nb0 = simd.shuffle(b0, b1, [1, 2])
+        b1 = simd.shuffle(b1, b0, [1, 2])
+        b0 = nb0
+        let nd0 = simd.shuffle(d1, d0, [1, 2])
+        d1 = simd.shuffle(d0, d1, [1, 2])
+        d0 = nd0
+        a0 = simd.wrapping_add(a0, b0)
+        a1 = simd.wrapping_add(a1, b1)
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c1)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c0)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(a0, b0)
+        a1 = simd.wrapping_add(a1, b1)
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let bx0 = b0 ^ c1
+        let bx1 = b1 ^ c0
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let ub0 = simd.shuffle(b1, b0, [1, 2])
+        b1 = simd.shuffle(b0, b1, [1, 2])
+        b0 = ub0
+        let ud0 = simd.shuffle(d0, d1, [1, 2])
+        d1 = simd.shuffle(d1, d0, [1, 2])
+        d0 = ud0
+    }
+    let h0: Simd[u64, 2] = inline.lanes(h, 0)
+    let h1: Simd[u64, 2] = inline.lanes(h, 2)
+    let h2: Simd[u64, 2] = inline.lanes(h, 4)
+    let h3: Simd[u64, 2] = inline.lanes(h, 6)
+    inline.set_lanes(mut h, 0, h0 ^ a0 ^ c0)
+    inline.set_lanes(mut h, 2, h1 ^ a1 ^ c1)
+    inline.set_lanes(mut h, 4, h2 ^ b0 ^ d0)
+    inline.set_lanes(mut h, 6, h3 ^ b1 ^ d1)
+}
+
+fn compress_blocks(
+    mut h: Inline[u64, 8],
+    input: Bytes,
+    start: u64,
+    end: u64,
+    init_low: u64,
+    init_high: u64,
+    step_count: bool,
+    last_final: bool,
+) -> (u64, u64) noalloc {
+    let mut h0: Simd[u64, 2] = inline.lanes(h, 0)
+    let mut h1: Simd[u64, 2] = inline.lanes(h, 2)
+    let mut h2: Simd[u64, 2] = inline.lanes(h, 4)
+    let mut h3: Simd[u64, 2] = inline.lanes(h, 6)
+    let iv01: Simd[u64, 2] = simd.from([IV0, IV1])
+    let iv23: Simd[u64, 2] = simd.from([IV2, IV3])
+    let r32: Simd[u8, 16] = simd.from(R32)
+    let r24: Simd[u8, 16] = simd.from(R24)
+    let r16: Simd[u8, 16] = simd.from(R16)
+    let mut low = init_low
+    let mut high = init_high
+    let mut at = start
+    while at < end {
+        if step_count {
+            let (nl, carry) = int.add_carry(low, 128, false)
+            low = nl
+            if carry {
+                high = int.wrapping_add(high, 1)
+            }
+        }
+        let m0b: Simd[u8, 16] = list.lanes(input, at)
+        let m1b: Simd[u8, 16] = list.lanes(input, at + 16)
+        let m2b: Simd[u8, 16] = list.lanes(input, at + 32)
+        let m3b: Simd[u8, 16] = list.lanes(input, at + 48)
+        let m4b: Simd[u8, 16] = list.lanes(input, at + 64)
+        let m5b: Simd[u8, 16] = list.lanes(input, at + 80)
+        let m6b: Simd[u8, 16] = list.lanes(input, at + 96)
+        let m7b: Simd[u8, 16] = list.lanes(input, at + 112)
+        let m0: Simd[u64, 2] = simd.cast(m0b)
+        let m1: Simd[u64, 2] = simd.cast(m1b)
+        let m2: Simd[u64, 2] = simd.cast(m2b)
+        let m3: Simd[u64, 2] = simd.cast(m3b)
+        let m4: Simd[u64, 2] = simd.cast(m4b)
+        let m5: Simd[u64, 2] = simd.cast(m5b)
+        let m6: Simd[u64, 2] = simd.cast(m6b)
+        let m7: Simd[u64, 2] = simd.cast(m7b)
+        let mut a0 = h0
+        let mut a1 = h1
+        let mut b0 = h2
+        let mut b1 = h3
+        let mut c0 = iv01
+        let mut c1 = iv23
+        let mut d0: Simd[u64, 2] = simd.from([IV4 ^ low, IV5 ^ high])
+        let f0 = if last_final && at + 128 == end {
+            ~IV6
+        } else {
+            IV6
+        }
+        let mut d1: Simd[u64, 2] = simd.from([f0, IV7])
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m0, m1, [0, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m2, m3, [0, 2]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c0)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c1)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m0, m1, [1, 3]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m2, m3, [1, 3]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let bx0 = b0 ^ c0
+        let bx1 = b1 ^ c1
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let nb0 = simd.shuffle(b0, b1, [1, 2])
+        b1 = simd.shuffle(b1, b0, [1, 2])
+        b0 = nb0
+        let nd0 = simd.shuffle(d1, d0, [1, 2])
+        d1 = simd.shuffle(d0, d1, [1, 2])
+        d0 = nd0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m4, m5, [0, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m6, m7, [0, 2]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c1)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c0)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m4, m5, [1, 3]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m6, m7, [1, 3]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let bx0 = b0 ^ c1
+        let bx1 = b1 ^ c0
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let ub0 = simd.shuffle(b1, b0, [1, 2])
+        b1 = simd.shuffle(b0, b1, [1, 2])
+        b0 = ub0
+        let ud0 = simd.shuffle(d0, d1, [1, 2])
+        d1 = simd.shuffle(d1, d0, [1, 2])
+        d0 = ud0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m7, m2, [0, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m4, m6, [1, 3]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c0)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c1)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m5, m4, [0, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m7, m3, [1, 2]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let bx0 = b0 ^ c0
+        let bx1 = b1 ^ c1
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let nb0 = simd.shuffle(b0, b1, [1, 2])
+        b1 = simd.shuffle(b1, b0, [1, 2])
+        b0 = nb0
+        let nd0 = simd.shuffle(d1, d0, [1, 2])
+        d1 = simd.shuffle(d0, d1, [1, 2])
+        d0 = nd0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m0, m0, [1, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m5, m2, [1, 3]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c1)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c0)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m6, m1, [0, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m3, m1, [1, 3]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let bx0 = b0 ^ c1
+        let bx1 = b1 ^ c0
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let ub0 = simd.shuffle(b1, b0, [1, 2])
+        b1 = simd.shuffle(b0, b1, [1, 2])
+        b0 = ub0
+        let ud0 = simd.shuffle(d0, d1, [1, 2])
+        d1 = simd.shuffle(d1, d0, [1, 2])
+        d0 = ud0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m5, m6, [1, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m2, m7, [1, 3]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c0)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c1)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m4, m0, [0, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m1, m6, [0, 3]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let bx0 = b0 ^ c0
+        let bx1 = b1 ^ c1
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let nb0 = simd.shuffle(b0, b1, [1, 2])
+        b1 = simd.shuffle(b1, b0, [1, 2])
+        b0 = nb0
+        let nd0 = simd.shuffle(d1, d0, [1, 2])
+        d1 = simd.shuffle(d0, d1, [1, 2])
+        d0 = nd0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m5, m1, [0, 3]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m3, m4, [1, 3]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c1)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c0)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m7, m3, [0, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m0, m2, [1, 2]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let bx0 = b0 ^ c1
+        let bx1 = b1 ^ c0
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let ub0 = simd.shuffle(b1, b0, [1, 2])
+        b1 = simd.shuffle(b0, b1, [1, 2])
+        b0 = ub0
+        let ud0 = simd.shuffle(d0, d1, [1, 2])
+        d1 = simd.shuffle(d1, d0, [1, 2])
+        d0 = ud0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m3, m1, [1, 3]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m6, m5, [1, 3]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c0)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c1)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m4, m0, [1, 3]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m6, m7, [0, 2]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let bx0 = b0 ^ c0
+        let bx1 = b1 ^ c1
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let nb0 = simd.shuffle(b0, b1, [1, 2])
+        b1 = simd.shuffle(b1, b0, [1, 2])
+        b0 = nb0
+        let nd0 = simd.shuffle(d1, d0, [1, 2])
+        d1 = simd.shuffle(d0, d1, [1, 2])
+        d0 = nd0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m1, m2, [0, 3]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m2, m7, [0, 3]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c1)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c0)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m3, m5, [0, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m0, m4, [0, 2]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let bx0 = b0 ^ c1
+        let bx1 = b1 ^ c0
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let ub0 = simd.shuffle(b1, b0, [1, 2])
+        b1 = simd.shuffle(b0, b1, [1, 2])
+        b0 = ub0
+        let ud0 = simd.shuffle(d0, d1, [1, 2])
+        d1 = simd.shuffle(d1, d0, [1, 2])
+        d0 = ud0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m4, m2, [1, 3]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m1, m5, [0, 2]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c0)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c1)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m0, m3, [0, 3]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m2, m7, [0, 3]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let bx0 = b0 ^ c0
+        let bx1 = b1 ^ c1
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let nb0 = simd.shuffle(b0, b1, [1, 2])
+        b1 = simd.shuffle(b1, b0, [1, 2])
+        b0 = nb0
+        let nd0 = simd.shuffle(d1, d0, [1, 2])
+        d1 = simd.shuffle(d0, d1, [1, 2])
+        d0 = nd0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m7, m5, [0, 3]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m3, m1, [0, 3]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c1)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c0)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m0, m6, [1, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m4, m6, [0, 3]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let bx0 = b0 ^ c1
+        let bx1 = b1 ^ c0
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let ub0 = simd.shuffle(b1, b0, [1, 2])
+        b1 = simd.shuffle(b0, b1, [1, 2])
+        b0 = ub0
+        let ud0 = simd.shuffle(d0, d1, [1, 2])
+        d1 = simd.shuffle(d1, d0, [1, 2])
+        d0 = ud0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m1, m3, [0, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m0, m4, [0, 2]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c0)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c1)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m6, m5, [0, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m5, m1, [1, 3]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let bx0 = b0 ^ c0
+        let bx1 = b1 ^ c1
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let nb0 = simd.shuffle(b0, b1, [1, 2])
+        b1 = simd.shuffle(b1, b0, [1, 2])
+        b0 = nb0
+        let nd0 = simd.shuffle(d1, d0, [1, 2])
+        d1 = simd.shuffle(d0, d1, [1, 2])
+        d0 = nd0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m2, m3, [0, 3]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m7, m0, [1, 3]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c1)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c0)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m6, m2, [1, 3]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m7, m4, [0, 3]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let bx0 = b0 ^ c1
+        let bx1 = b1 ^ c0
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let ub0 = simd.shuffle(b1, b0, [1, 2])
+        b1 = simd.shuffle(b0, b1, [1, 2])
+        b0 = ub0
+        let ud0 = simd.shuffle(d0, d1, [1, 2])
+        d1 = simd.shuffle(d1, d0, [1, 2])
+        d0 = ud0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m6, m0, [0, 3]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m7, m2, [0, 2]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c0)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c1)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m2, m7, [1, 3]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m6, m5, [1, 2]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let bx0 = b0 ^ c0
+        let bx1 = b1 ^ c1
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let nb0 = simd.shuffle(b0, b1, [1, 2])
+        b1 = simd.shuffle(b1, b0, [1, 2])
+        b0 = nb0
+        let nd0 = simd.shuffle(d1, d0, [1, 2])
+        d1 = simd.shuffle(d0, d1, [1, 2])
+        d0 = nd0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m0, m3, [0, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m4, m4, [1, 2]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c1)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c0)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m3, m1, [1, 3]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m1, m5, [0, 3]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let bx0 = b0 ^ c1
+        let bx1 = b1 ^ c0
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let ub0 = simd.shuffle(b1, b0, [1, 2])
+        b1 = simd.shuffle(b0, b1, [1, 2])
+        b0 = ub0
+        let ud0 = simd.shuffle(d0, d1, [1, 2])
+        d1 = simd.shuffle(d1, d0, [1, 2])
+        d0 = ud0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m6, m3, [1, 3]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m6, m1, [0, 3]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c0)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c1)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m5, m7, [1, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m0, m4, [1, 3]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let bx0 = b0 ^ c0
+        let bx1 = b1 ^ c1
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let nb0 = simd.shuffle(b0, b1, [1, 2])
+        b1 = simd.shuffle(b1, b0, [1, 2])
+        b0 = nb0
+        let nd0 = simd.shuffle(d1, d0, [1, 2])
+        d1 = simd.shuffle(d0, d1, [1, 2])
+        d0 = nd0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m2, m7, [1, 3]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m4, m1, [0, 2]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c1)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c0)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m0, m2, [0, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m3, m5, [0, 2]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let bx0 = b0 ^ c1
+        let bx1 = b1 ^ c0
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let ub0 = simd.shuffle(b1, b0, [1, 2])
+        b1 = simd.shuffle(b0, b1, [1, 2])
+        b0 = ub0
+        let ud0 = simd.shuffle(d0, d1, [1, 2])
+        d1 = simd.shuffle(d1, d0, [1, 2])
+        d0 = ud0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m3, m7, [0, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m5, m0, [1, 2]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c0)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c1)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m7, m4, [1, 3]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m1, m4, [1, 2]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let bx0 = b0 ^ c0
+        let bx1 = b1 ^ c1
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let nb0 = simd.shuffle(b0, b1, [1, 2])
+        b1 = simd.shuffle(b1, b0, [1, 2])
+        b0 = nb0
+        let nd0 = simd.shuffle(d1, d0, [1, 2])
+        d1 = simd.shuffle(d0, d1, [1, 2])
+        d0 = nd0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), m6)
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m0, m5, [1, 2]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c1)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c0)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m1, m3, [0, 3]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), m2)
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let bx0 = b0 ^ c1
+        let bx1 = b1 ^ c0
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let ub0 = simd.shuffle(b1, b0, [1, 2])
+        b1 = simd.shuffle(b0, b1, [1, 2])
+        b0 = ub0
+        let ud0 = simd.shuffle(d0, d1, [1, 2])
+        d1 = simd.shuffle(d1, d0, [1, 2])
+        d0 = ud0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m5, m4, [0, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m3, m0, [1, 3]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c0)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c1)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m1, m2, [0, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m3, m2, [0, 3]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let bx0 = b0 ^ c0
+        let bx1 = b1 ^ c1
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let nb0 = simd.shuffle(b0, b1, [1, 2])
+        b1 = simd.shuffle(b1, b0, [1, 2])
+        b0 = nb0
+        let nd0 = simd.shuffle(d1, d0, [1, 2])
+        d1 = simd.shuffle(d0, d1, [1, 2])
+        d0 = nd0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m7, m4, [1, 3]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m1, m6, [1, 3]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c1)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c0)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m5, m7, [1, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m6, m0, [0, 2]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let bx0 = b0 ^ c1
+        let bx1 = b1 ^ c0
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let ub0 = simd.shuffle(b1, b0, [1, 2])
+        b1 = simd.shuffle(b0, b1, [1, 2])
+        b0 = ub0
+        let ud0 = simd.shuffle(d0, d1, [1, 2])
+        d1 = simd.shuffle(d1, d0, [1, 2])
+        d0 = ud0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m0, m1, [0, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m2, m3, [0, 2]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c0)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c1)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m0, m1, [1, 3]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m2, m3, [1, 3]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let bx0 = b0 ^ c0
+        let bx1 = b1 ^ c1
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let nb0 = simd.shuffle(b0, b1, [1, 2])
+        b1 = simd.shuffle(b1, b0, [1, 2])
+        b0 = nb0
+        let nd0 = simd.shuffle(d1, d0, [1, 2])
+        d1 = simd.shuffle(d0, d1, [1, 2])
+        d0 = nd0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m4, m5, [0, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m6, m7, [0, 2]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c1)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c0)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m4, m5, [1, 3]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m6, m7, [1, 3]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let bx0 = b0 ^ c1
+        let bx1 = b1 ^ c0
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let ub0 = simd.shuffle(b1, b0, [1, 2])
+        b1 = simd.shuffle(b0, b1, [1, 2])
+        b0 = ub0
+        let ud0 = simd.shuffle(d0, d1, [1, 2])
+        d1 = simd.shuffle(d1, d0, [1, 2])
+        d0 = ud0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m7, m2, [0, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m4, m6, [1, 3]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c0)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c1)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m5, m4, [0, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m7, m3, [1, 2]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c0 = simd.wrapping_add(c0, d0)
+        c1 = simd.wrapping_add(c1, d1)
+        let bx0 = b0 ^ c0
+        let bx1 = b1 ^ c1
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let nb0 = simd.shuffle(b0, b1, [1, 2])
+        b1 = simd.shuffle(b1, b0, [1, 2])
+        b0 = nb0
+        let nd0 = simd.shuffle(d1, d0, [1, 2])
+        d1 = simd.shuffle(d0, d1, [1, 2])
+        d0 = nd0
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m0, m0, [1, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m5, m2, [1, 3]))
+        let d0b: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1b: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0b, r32))
+        d1 = simd.cast(simd.swizzle(d1b, r32))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let b0b: Simd[u8, 16] = simd.cast(b0 ^ c1)
+        let b1b: Simd[u8, 16] = simd.cast(b1 ^ c0)
+        b0 = simd.cast(simd.swizzle(b0b, r24))
+        b1 = simd.cast(simd.swizzle(b1b, r24))
+        a0 = simd.wrapping_add(simd.wrapping_add(a0, b0), simd.shuffle(m6, m1, [0, 2]))
+        a1 = simd.wrapping_add(simd.wrapping_add(a1, b1), simd.shuffle(m3, m1, [1, 3]))
+        let d0c: Simd[u8, 16] = simd.cast(d0 ^ a0)
+        let d1c: Simd[u8, 16] = simd.cast(d1 ^ a1)
+        d0 = simd.cast(simd.swizzle(d0c, r16))
+        d1 = simd.cast(simd.swizzle(d1c, r16))
+        c1 = simd.wrapping_add(c1, d0)
+        c0 = simd.wrapping_add(c0, d1)
+        let bx0 = b0 ^ c1
+        let bx1 = b1 ^ c0
+        b0 = simd.wrapping_add(bx0, bx0) ^ (bx0 >> 63u64)
+        b1 = simd.wrapping_add(bx1, bx1) ^ (bx1 >> 63u64)
+        let ub0 = simd.shuffle(b1, b0, [1, 2])
+        b1 = simd.shuffle(b0, b1, [1, 2])
+        b0 = ub0
+        let ud0 = simd.shuffle(d0, d1, [1, 2])
+        d1 = simd.shuffle(d1, d0, [1, 2])
+        d0 = ud0
+        h0 = h0 ^ a0 ^ c0
+        h1 = h1 ^ a1 ^ c1
+        h2 = h2 ^ b0 ^ d0
+        h3 = h3 ^ b1 ^ d1
+        at += 128
+    }
+    inline.set_lanes(mut h, 0, h0)
+    inline.set_lanes(mut h, 2, h1)
+    inline.set_lanes(mut h, 4, h2)
+    inline.set_lanes(mut h, 6, h3)
+    (low, high)
+}
+
+fn copy_to_buf(
+    mut buf: Inline[u8, 128],
+    dst_start: u64,
+    src: Bytes,
+    src_start: u64,
+    count: u64,
 ) noalloc {
-    let mut v0 = v[0]
-    let mut v1 = v[1]
-    let mut v2 = v[2]
-    let mut v3 = v[3]
-    let mut v4 = v[4]
-    let mut v5 = v[5]
-    let mut v6 = v[6]
-    let mut v7 = v[7]
-    let mut v8 = v[8]
-    let mut v9 = v[9]
-    let mut v10 = v[10]
-    let mut v11 = v[11]
-    let mut v12 = v[12]
-    let mut v13 = v[13]
-    let mut v14 = v[14]
-    let mut v15 = v[15]
-    v0 = int.wrapping_add(int.wrapping_add(v0, v4), x0)
-    v12 = int.rotate_right(v12 ^ v0, 32)
-    v8 = int.wrapping_add(v8, v12)
-    v4 = int.rotate_right(v4 ^ v8, 24)
-    v0 = int.wrapping_add(int.wrapping_add(v0, v4), x1)
-    v12 = int.rotate_right(v12 ^ v0, 16)
-    v8 = int.wrapping_add(v8, v12)
-    v4 = int.rotate_right(v4 ^ v8, 63)
-    v1 = int.wrapping_add(int.wrapping_add(v1, v5), x2)
-    v13 = int.rotate_right(v13 ^ v1, 32)
-    v9 = int.wrapping_add(v9, v13)
-    v5 = int.rotate_right(v5 ^ v9, 24)
-    v1 = int.wrapping_add(int.wrapping_add(v1, v5), x3)
-    v13 = int.rotate_right(v13 ^ v1, 16)
-    v9 = int.wrapping_add(v9, v13)
-    v5 = int.rotate_right(v5 ^ v9, 63)
-    v2 = int.wrapping_add(int.wrapping_add(v2, v6), x4)
-    v14 = int.rotate_right(v14 ^ v2, 32)
-    v10 = int.wrapping_add(v10, v14)
-    v6 = int.rotate_right(v6 ^ v10, 24)
-    v2 = int.wrapping_add(int.wrapping_add(v2, v6), x5)
-    v14 = int.rotate_right(v14 ^ v2, 16)
-    v10 = int.wrapping_add(v10, v14)
-    v6 = int.rotate_right(v6 ^ v10, 63)
-    v3 = int.wrapping_add(int.wrapping_add(v3, v7), x6)
-    v15 = int.rotate_right(v15 ^ v3, 32)
-    v11 = int.wrapping_add(v11, v15)
-    v7 = int.rotate_right(v7 ^ v11, 24)
-    v3 = int.wrapping_add(int.wrapping_add(v3, v7), x7)
-    v15 = int.rotate_right(v15 ^ v3, 16)
-    v11 = int.wrapping_add(v11, v15)
-    v7 = int.rotate_right(v7 ^ v11, 63)
-    v0 = int.wrapping_add(int.wrapping_add(v0, v5), x8)
-    v15 = int.rotate_right(v15 ^ v0, 32)
-    v10 = int.wrapping_add(v10, v15)
-    v5 = int.rotate_right(v5 ^ v10, 24)
-    v0 = int.wrapping_add(int.wrapping_add(v0, v5), x9)
-    v15 = int.rotate_right(v15 ^ v0, 16)
-    v10 = int.wrapping_add(v10, v15)
-    v5 = int.rotate_right(v5 ^ v10, 63)
-    v1 = int.wrapping_add(int.wrapping_add(v1, v6), x10)
-    v12 = int.rotate_right(v12 ^ v1, 32)
-    v11 = int.wrapping_add(v11, v12)
-    v6 = int.rotate_right(v6 ^ v11, 24)
-    v1 = int.wrapping_add(int.wrapping_add(v1, v6), x11)
-    v12 = int.rotate_right(v12 ^ v1, 16)
-    v11 = int.wrapping_add(v11, v12)
-    v6 = int.rotate_right(v6 ^ v11, 63)
-    v2 = int.wrapping_add(int.wrapping_add(v2, v7), x12)
-    v13 = int.rotate_right(v13 ^ v2, 32)
-    v8 = int.wrapping_add(v8, v13)
-    v7 = int.rotate_right(v7 ^ v8, 24)
-    v2 = int.wrapping_add(int.wrapping_add(v2, v7), x13)
-    v13 = int.rotate_right(v13 ^ v2, 16)
-    v8 = int.wrapping_add(v8, v13)
-    v7 = int.rotate_right(v7 ^ v8, 63)
-    v3 = int.wrapping_add(int.wrapping_add(v3, v4), x14)
-    v14 = int.rotate_right(v14 ^ v3, 32)
-    v9 = int.wrapping_add(v9, v14)
-    v4 = int.rotate_right(v4 ^ v9, 24)
-    v3 = int.wrapping_add(int.wrapping_add(v3, v4), x15)
-    v14 = int.rotate_right(v14 ^ v3, 16)
-    v9 = int.wrapping_add(v9, v14)
-    v4 = int.rotate_right(v4 ^ v9, 63)
-    v[0] = v0
-    v[1] = v1
-    v[2] = v2
-    v[3] = v3
-    v[4] = v4
-    v[5] = v5
-    v[6] = v6
-    v[7] = v7
-    v[8] = v8
-    v[9] = v9
-    v[10] = v10
-    v[11] = v11
-    v[12] = v12
-    v[13] = v13
-    v[14] = v14
-    v[15] = v15
+    let mut i = 0u64
+    while count - i >= 16 {
+        let v: Simd[u8, 16] = list.lanes(src, src_start + i)
+        inline.set_lanes(mut buf, dst_start + i, v)
+        i += 16
+    }
+    if count - i >= 8 {
+        let w: u64 = list.word_le(src, src_start + i)
+        inline.set_word_le(mut buf, dst_start + i, w)
+        i += 8
+    }
+    if count - i >= 4 {
+        let w: u32 = list.word_le(src, src_start + i)
+        inline.set_word_le(mut buf, dst_start + i, w)
+        i += 4
+    }
+    while i < count {
+        buf[dst_start + i] = src[src_start + i]
+        i += 1
+    }
+}
+
+fn zero_buf_tail(mut buf: Inline[u8, 128], start: u64) noalloc {
+    let mut i = start
+    while i < 128 && (i & 7) != 0 {
+        buf[i] = 0
+        i += 1
+    }
+    let z: Simd[u8, 16] = simd.splat(0)
+    while 128 - i >= 16 {
+        inline.set_lanes(mut buf, i, z)
+        i += 16
+    }
+    if 128 - i >= 8 {
+        inline.set_word_le(mut buf, i, 0u64)
+    }
+}
+
+fn init_h(width: u64, key_len: u64) -> Inline[u64, 8] noalloc {
+    [IV0 ^ (0x01010000 | (key_len << 8) | width), IV1, IV2, IV3, IV4, IV5, IV6, IV7]
 }
 
 fn count(mut s: State, n: u64) noalloc {
@@ -148,267 +971,12 @@ fn count(mut s: State, n: u64) noalloc {
     }
 }
 
-fn compress(mut s: State, mut m: Inline[u64, 16], last: bool) noalloc {
-    let mut v: Inline[u64, 16] = [0; 16]
-    for i in 0u64 .. 8 {
-        v[i] = s.h[i]
-        v[8 + i] = IV[i]
-    }
-    v[12] ^= s.low
-    v[13] ^= s.high
-    if last {
-        v[14] = ~v[14]
-    }
-    round(
-        mut v,
-        m[0],
-        m[1],
-        m[2],
-        m[3],
-        m[4],
-        m[5],
-        m[6],
-        m[7],
-        m[8],
-        m[9],
-        m[10],
-        m[11],
-        m[12],
-        m[13],
-        m[14],
-        m[15],
-    )
-    round(
-        mut v,
-        m[14],
-        m[10],
-        m[4],
-        m[8],
-        m[9],
-        m[15],
-        m[13],
-        m[6],
-        m[1],
-        m[12],
-        m[0],
-        m[2],
-        m[11],
-        m[7],
-        m[5],
-        m[3],
-    )
-    round(
-        mut v,
-        m[11],
-        m[8],
-        m[12],
-        m[0],
-        m[5],
-        m[2],
-        m[15],
-        m[13],
-        m[10],
-        m[14],
-        m[3],
-        m[6],
-        m[7],
-        m[1],
-        m[9],
-        m[4],
-    )
-    round(
-        mut v,
-        m[7],
-        m[9],
-        m[3],
-        m[1],
-        m[13],
-        m[12],
-        m[11],
-        m[14],
-        m[2],
-        m[6],
-        m[5],
-        m[10],
-        m[4],
-        m[0],
-        m[15],
-        m[8],
-    )
-    round(
-        mut v,
-        m[9],
-        m[0],
-        m[5],
-        m[7],
-        m[2],
-        m[4],
-        m[10],
-        m[15],
-        m[14],
-        m[1],
-        m[11],
-        m[12],
-        m[6],
-        m[8],
-        m[3],
-        m[13],
-    )
-    round(
-        mut v,
-        m[2],
-        m[12],
-        m[6],
-        m[10],
-        m[0],
-        m[11],
-        m[8],
-        m[3],
-        m[4],
-        m[13],
-        m[7],
-        m[5],
-        m[15],
-        m[14],
-        m[1],
-        m[9],
-    )
-    round(
-        mut v,
-        m[12],
-        m[5],
-        m[1],
-        m[15],
-        m[14],
-        m[13],
-        m[4],
-        m[10],
-        m[0],
-        m[7],
-        m[6],
-        m[3],
-        m[9],
-        m[2],
-        m[8],
-        m[11],
-    )
-    round(
-        mut v,
-        m[13],
-        m[11],
-        m[7],
-        m[14],
-        m[12],
-        m[1],
-        m[3],
-        m[9],
-        m[5],
-        m[0],
-        m[15],
-        m[4],
-        m[8],
-        m[6],
-        m[2],
-        m[10],
-    )
-    round(
-        mut v,
-        m[6],
-        m[15],
-        m[14],
-        m[9],
-        m[11],
-        m[3],
-        m[0],
-        m[8],
-        m[12],
-        m[2],
-        m[13],
-        m[7],
-        m[1],
-        m[4],
-        m[10],
-        m[5],
-    )
-    round(
-        mut v,
-        m[10],
-        m[2],
-        m[8],
-        m[4],
-        m[7],
-        m[6],
-        m[1],
-        m[5],
-        m[15],
-        m[11],
-        m[9],
-        m[14],
-        m[3],
-        m[12],
-        m[13],
-        m[0],
-    )
-    round(
-        mut v,
-        m[0],
-        m[1],
-        m[2],
-        m[3],
-        m[4],
-        m[5],
-        m[6],
-        m[7],
-        m[8],
-        m[9],
-        m[10],
-        m[11],
-        m[12],
-        m[13],
-        m[14],
-        m[15],
-    )
-    round(
-        mut v,
-        m[14],
-        m[10],
-        m[4],
-        m[8],
-        m[9],
-        m[15],
-        m[13],
-        m[6],
-        m[1],
-        m[12],
-        m[0],
-        m[2],
-        m[11],
-        m[7],
-        m[5],
-        m[3],
-    )
-    for i in 0u64 .. 8 {
-        s.h[i] ^= v[i] ^ v[8 + i]
-    }
-}
-
-fn buffered(mut s: State, last: bool) noalloc {
-    let mut m: Inline[u64, 16] = [0; 16]
-    for i in 0u64 .. 16 {
-        m[i] = inline.word_le(s.buf, i * 8)
-    }
-    compress(mut s, mut m, last)
-}
-
 pkg fn fresh(width: u64, key: Bytes) -> State noalloc {
     let n = list.len(key)
-    let mut h = IV
-    h[0] ^= 0x01010000 | (n << 8) | width
-    let mut s = State(h: h, buf: [0; 128], used: 0, low: 0, high: 0, width: width)
+    let h = init_h(width, n)
+    let mut s = State(h: h, buf: ZERO_BLOCK, used: 0, low: 0, high: 0, width: width)
     if n > 0 {
-        for i in 0u64 .. n {
-            s.buf[i] = key[i]
-        }
+        copy_to_buf(mut s.buf, 0, key, 0, n)
         s.used = 128
     }
     s
@@ -434,71 +1002,232 @@ pub fn width(s: State) -> u64 noalloc {
 
 pub fn update(mut s: State, input: Bytes) noalloc {
     let n = list.len(input)
-    let mut at = 0u64
-    while at < n {
-        if s.used == 128 {
-            count(mut s, 128)
-            buffered(mut s, false)
-            s.used = 0
-        }
-        if s.used == 0 && n - at > 128 {
-            let mut m: Inline[u64, 16] = [0; 16]
-            for i in 0u64 .. 16 {
-                m[i] = list.word_le(input, at + i * 8)
-            }
-            count(mut s, 128)
-            compress(mut s, mut m, false)
-            at += 128
-        } else {
-            while at < n && s.used < 128 {
-                s.buf[s.used] = input[at]
-                s.used += 1
-                at += 1
-            }
-        }
+    if n == 0 {
+        return
     }
+    let mut at = 0u64
+    if s.used == 128 {
+        count(mut s, 128)
+        let _ = compress_blocks(
+            mut s.h,
+            bytebuf.view_inline(s.buf, 0, 128),
+            0,
+            128,
+            s.low,
+            s.high,
+            false,
+            false,
+        )
+        s.used = 0
+    } else if s.used > 0 {
+        let space = 128 - s.used
+        if n <= space {
+            copy_to_buf(mut s.buf, s.used, input, 0, n)
+            s.used += n
+            return
+        }
+        copy_to_buf(mut s.buf, s.used, input, 0, space)
+        count(mut s, 128)
+        let _ = compress_blocks(
+            mut s.h,
+            bytebuf.view_inline(s.buf, 0, 128),
+            0,
+            128,
+            s.low,
+            s.high,
+            false,
+            false,
+        )
+        s.used = 0
+        at = space
+    }
+    if n - at > 128 {
+        let blocks = (n - at - 1) / 128
+        let end = at + blocks * 128
+        let (nl, nh) = compress_blocks(mut s.h, input, at, end, s.low, s.high, true, false)
+        s.low = nl
+        s.high = nh
+        at = end
+    }
+    let rem = n - at
+    copy_to_buf(mut s.buf, 0, input, at, rem)
+    s.used = rem
 }
 
 pub fn finish(s: State) -> Inline[u8, 64] noalloc {
     let mut t = s
-    for i in t.used .. 128u64 {
-        t.buf[i] = 0
-    }
     count(mut t, t.used)
-    buffered(mut t, true)
+    if t.used == 0 {
+        compress_zero(mut t.h, t.low, t.high, true)
+    } else {
+        if t.used < 128 {
+            zero_buf_tail(mut t.buf, t.used)
+        }
+        let _ = compress_blocks(
+            mut t.h,
+            bytebuf.view_inline(t.buf, 0, 128),
+            0,
+            128,
+            t.low,
+            t.high,
+            false,
+            true,
+        )
+    }
     let mut out: Inline[u8, 64] = [0; 64]
-    for i in 0u64 .. 8 {
+    if t.width == 64 {
+        let h0: Simd[u64, 2] = inline.lanes(t.h, 0)
+        let h1: Simd[u64, 2] = inline.lanes(t.h, 2)
+        let h2: Simd[u64, 2] = inline.lanes(t.h, 4)
+        let h3: Simd[u64, 2] = inline.lanes(t.h, 6)
+        inline.set_lanes(mut out, 0, (simd.cast(h0) : Simd[u8, 16]))
+        inline.set_lanes(mut out, 16, (simd.cast(h1) : Simd[u8, 16]))
+        inline.set_lanes(mut out, 32, (simd.cast(h2) : Simd[u8, 16]))
+        inline.set_lanes(mut out, 48, (simd.cast(h3) : Simd[u8, 16]))
+        return out
+    }
+    if t.width == 32 {
+        let h0: Simd[u64, 2] = inline.lanes(t.h, 0)
+        let h1: Simd[u64, 2] = inline.lanes(t.h, 2)
+        inline.set_lanes(mut out, 0, (simd.cast(h0) : Simd[u8, 16]))
+        inline.set_lanes(mut out, 16, (simd.cast(h1) : Simd[u8, 16]))
+        return out
+    }
+    let full = t.width / 8
+    for i in 0u64 .. full {
         inline.set_word_le(mut out, i * 8, t.h[i])
     }
-    for i in t.width .. 64u64 {
-        out[i] = 0
+    let rem = t.width & 7
+    if rem != 0 {
+        let mut w = t.h[full]
+        let base = full * 8
+        for i in 0u64 .. rem {
+            out[base + i] = int.truncate(w)
+            w >>= 8
+        }
     }
     out
 }
 
-pub fn hash(width: u64, key: Bytes, input: Bytes, mut out: Bytes) -> Result[(), Error] {
-    let mut s = start_keyed(width, key)?
-    update(mut s, input)
-    let digest = finish(s)
-    for i in 0u64 .. width {
-        list.push(mut out, digest[i])
+fn hash_unkeyed(width: u64, input: Bytes) -> Inline[u64, 8] noalloc {
+    let mut h = init_h(width, 0)
+    let n = list.len(input)
+    if n == 0 {
+        compress_zero(mut h, 0, 0, true)
+        return h
     }
+    let full_end = (n / 128) * 128
+    if full_end == n {
+        let _ = compress_blocks(mut h, input, 0, n, 0, 0, true, true)
+        return h
+    }
+    if full_end > 0 {
+        let _ = compress_blocks(mut h, input, 0, full_end, 0, 0, true, false)
+    }
+    let mut tail = ZERO_BLOCK
+    copy_to_buf(mut tail, 0, input, full_end, n - full_end)
+    let _ = compress_blocks(mut h, bytebuf.view_inline(tail, 0, 128), 0, 128, n, 0, false, true)
+    h
+}
+
+fn hash_keyed_words(width: u64, key: Bytes, input: Bytes) -> Inline[u64, 8] noalloc {
+    let klen = list.len(key)
+    if klen == 0 {
+        return hash_unkeyed(width, input)
+    }
+    let mut h = init_h(width, klen)
+    let mut kbuf = ZERO_BLOCK
+    copy_to_buf(mut kbuf, 0, key, 0, klen)
+    let n = list.len(input)
+    if n == 0 {
+        let _ = compress_blocks(
+            mut h,
+            bytebuf.view_inline(kbuf, 0, 128),
+            0,
+            128,
+            128,
+            0,
+            false,
+            true,
+        )
+        return h
+    }
+    let _ = compress_blocks(mut h, bytebuf.view_inline(kbuf, 0, 128), 0, 128, 128, 0, false, false)
+    let full_end = (n / 128) * 128
+    if full_end == n {
+        let _ = compress_blocks(mut h, input, 0, n, 128, 0, true, true)
+        return h
+    }
+    let mut low = 128u64
+    let mut high = 0u64
+    if full_end > 0 {
+        let (nl, nh) = compress_blocks(mut h, input, 0, full_end, 128, 0, true, false)
+        low = nl
+        high = nh
+    }
+    let rem = n - full_end
+    let (fl, carry) = int.add_carry(low, rem, false)
+    low = fl
+    if carry {
+        high = int.wrapping_add(high, 1)
+    }
+    let mut tail = ZERO_BLOCK
+    copy_to_buf(mut tail, 0, input, full_end, rem)
+    let _ = compress_blocks(
+        mut h,
+        bytebuf.view_inline(tail, 0, 128),
+        0,
+        128,
+        low,
+        high,
+        false,
+        true,
+    )
+    h
+}
+
+pub fn hash(width: u64, key: Bytes, input: Bytes, mut out: Bytes) -> Result[(), Error] {
+    if width == 0 || width > 64 {
+        return Error(Width)
+    }
+    if list.len(key) > 64 {
+        return Error(KeyLength)
+    }
+    let h = hash_keyed_words(width, key, input)
+    let mut buf: Inline[u8, 64] = [0; 64]
+    let h0: Simd[u64, 2] = inline.lanes(h, 0)
+    let h1: Simd[u64, 2] = inline.lanes(h, 2)
+    let h2: Simd[u64, 2] = inline.lanes(h, 4)
+    let h3: Simd[u64, 2] = inline.lanes(h, 6)
+    inline.set_lanes(mut buf, 0, (simd.cast(h0) : Simd[u8, 16]))
+    inline.set_lanes(mut buf, 16, (simd.cast(h1) : Simd[u8, 16]))
+    inline.set_lanes(mut buf, 32, (simd.cast(h2) : Simd[u8, 16]))
+    inline.set_lanes(mut buf, 48, (simd.cast(h3) : Simd[u8, 16]))
+    list.reserve(mut out, width)
+    let _ = bytebuf.append_inline(mut out, buf, 0, width)
     Ok(())
 }
 
 pub fn hash256(input: Bytes) -> Inline[u8, 32] noalloc {
-    let mut s = fresh(32, b"")
-    update(mut s, input)
-    let digest = finish(s)
+    let h = hash_unkeyed(32, input)
     let mut out: Inline[u8, 32] = [0; 32]
-    for i in 0u64 .. 32 {
-        out[i] = digest[i]
-    }
+    let h0: Simd[u64, 2] = inline.lanes(h, 0)
+    let h1: Simd[u64, 2] = inline.lanes(h, 2)
+    inline.set_lanes(mut out, 0, (simd.cast(h0) : Simd[u8, 16]))
+    inline.set_lanes(mut out, 16, (simd.cast(h1) : Simd[u8, 16]))
     out
 }
 
 pub fn hash512(input: Bytes) -> Inline[u8, 64] noalloc {
-    let mut s = fresh(64, b"")
-    update(mut s, input)
-    finish(s)
+    let h = hash_unkeyed(64, input)
+    let mut out: Inline[u8, 64] = [0; 64]
+    let h0: Simd[u64, 2] = inline.lanes(h, 0)
+    let h1: Simd[u64, 2] = inline.lanes(h, 2)
+    let h2: Simd[u64, 2] = inline.lanes(h, 4)
+    let h3: Simd[u64, 2] = inline.lanes(h, 6)
+    inline.set_lanes(mut out, 0, (simd.cast(h0) : Simd[u8, 16]))
+    inline.set_lanes(mut out, 16, (simd.cast(h1) : Simd[u8, 16]))
+    inline.set_lanes(mut out, 32, (simd.cast(h2) : Simd[u8, 16]))
+    inline.set_lanes(mut out, 48, (simd.cast(h3) : Simd[u8, 16]))
+    out
 }
