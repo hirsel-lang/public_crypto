@@ -20,46 +20,46 @@ fn minus_l(w: Inline[u64, 4]) -> (Inline[u64, 4], bool) noalloc {
     (out, borrow)
 }
 
-// Takes 32 bits at a time: with q the bits at and above 2^252, the value less q * l lies
-// between -l and l, so one addition of l brings it back into range.
+const MASK63: u64 = 0x7fffffffffffffff
+
 fn reduce_words(t: Inline[u64, 8]) -> Scalar noalloc {
-    let mut r: Inline[
+    let c0 = L[0]
+    let c1 = L[1] << 1
+    let digits: Inline[
         u64,
-        4,
+        5,
     ] = [
-        (t[4] >> 32) | (t[5] << 32),
-        (t[5] >> 32) | (t[6] << 32),
-        (t[6] >> 32) | (t[7] << 32),
-        t[7] >> 32,
+        t[0] & MASK63,
+        ((t[0] >> 63) | (t[1] << 1)) & MASK63,
+        ((t[1] >> 62) | (t[2] << 2)) & MASK63,
+        ((t[2] >> 61) | (t[3] << 3)) & MASK63,
+        ((t[3] >> 60) | (t[4] << 4)) & MASK63,
     ]
-    let mut i = 9u64
+    let mut r0 = ((t[4] >> 59) | (t[5] << 5)) & MASK63
+    let mut r1 = ((t[5] >> 58) | (t[6] << 6)) & MASK63
+    let mut r2 = ((t[6] >> 57) | (t[7] << 7)) & MASK63
+    let mut r3 = t[7] >> 56
+    let mut i = 5u64
     while i > 0 {
         i -= 1
-        let next = (t[i / 2] >> ((i % 2) * 32)) & 0xffffffff
-        let q = (r[3] >> 28) & 0x1ffffffff
-        let w0 = (r[0] << 32) | next
-        let w1 = (r[1] << 32) | (r[0] >> 32)
-        let w2 = (r[2] << 32) | (r[1] >> 32)
-        let w3 = ((r[3] << 32) | (r[2] >> 32)) & 0x0fffffffffffffff
-        let (h0, l0) = int.mul_wide(q, L[0])
-        let (h1, l1) = int.mul_wide(q, L[1])
-        let (m1, c) = int.add_carry(h0, l1, false)
-        let (m2, _) = int.add_carry(h1, 0, c)
-        let (d0, b0) = int.sub_borrow(w0, l0, false)
-        let (d1, b1) = int.sub_borrow(w1, m1, b0)
-        let (d2, b2) = int.sub_borrow(w2, m2, b1)
-        let (d3, b3) = int.sub_borrow(w3, 0, b2)
-        if b3 {
-            let (e0, c0) = int.add_carry(d0, L[0], false)
-            let (e1, c1) = int.add_carry(d1, L[1], c0)
-            let (e2, c2) = int.add_carry(d2, L[2], c1)
-            let (e3, _) = int.add_carry(d3, L[3], c2)
-            r = [e0, e1, e2, e3]
-        } else {
-            r = [d0, d1, d2, d3]
-        }
+        let (h0, l0) = int.mul_wide(r3, c0)
+        let (h1, l1) = int.mul_wide(r3, c1)
+        let middle = int.wrapping_add((h0 << 1) | (l0 >> 63), l1 & MASK63)
+        let high = int.wrapping_add((h1 << 1) | (l1 >> 63), middle >> 63)
+        let d0 = int.wrapping_sub(digits[i], l0 & MASK63)
+        let d1 = int.wrapping_sub(int.wrapping_sub(r0, middle & MASK63), d0 >> 63)
+        let d2 = int.wrapping_sub(int.wrapping_sub(r1, high), d1 >> 63)
+        let d3 = int.wrapping_sub(r2, d2 >> 63)
+        let mask = int.wrapping_sub(0u64, d3 >> 63)
+        let e0 = int.wrapping_add(d0 & MASK63, c0 & mask)
+        let e1 = int.wrapping_add(int.wrapping_add(d1 & MASK63, c1 & mask), e0 >> 63)
+        let e2 = int.wrapping_add(d2 & MASK63, e1 >> 63)
+        r0 = e0 & MASK63
+        r1 = e1 & MASK63
+        r2 = e2 & MASK63
+        r3 = int.wrapping_add(d3 & MASK63, e2 >> 63)
     }
-    Scalar(w: r)
+    Scalar(w: [r0 | (r1 << 63), (r1 >> 1) | (r2 << 62), (r2 >> 2) | (r3 << 61), r3 >> 3])
 }
 
 pub fn from_canonical(data: Bytes) -> Option[Scalar] noalloc {
@@ -133,33 +133,56 @@ pub fn sub(a: Scalar, b: Scalar) -> Scalar noalloc {
 }
 
 pub fn mul(a: Scalar, b: Scalar) -> Scalar noalloc {
-    let mut t: Inline[u64, 8] = [0; 8]
-    for i in 0u64 .. 4 {
-        let mut carry = 0u64
-        for j in 0u64 .. 4 {
-            let (h, l) = int.mul_wide(a.w[i], b.w[j])
-            let (s0, c0) = int.add_carry(t[i + j], l, false)
-            let (s1, c1) = int.add_carry(s0, carry, false)
-            t[i + j] = s1
-            carry = h
-                + (
-                    if c0 {
-                        1
-                    } else {
-                        0
-                    }
-                )
-                + (
-                    if c1 {
-                        1
-                    } else {
-                        0
-                    }
-                )
-        }
-        t[i + 4] = carry
-    }
-    reduce_words(t)
+    let (a0, a1, a2, a3) = (a.w[0], a.w[1], a.w[2], a.w[3])
+    let (b0, b1, b2, b3) = (b.w[0], b.w[1], b.w[2], b.w[3])
+    let (h00, l00) = int.mul_wide(a0, b0)
+    let (h01, l01) = int.mul_wide(a0, b1)
+    let (h02, l02) = int.mul_wide(a0, b2)
+    let (h03, l03) = int.mul_wide(a0, b3)
+    let (r1, d01) = int.add_carry(l01, h00, false)
+    let (r2, d02) = int.add_carry(l02, h01, d01)
+    let (r3, d03) = int.add_carry(l03, h02, d02)
+    let (r4, _) = int.add_carry(h03, 0, d03)
+    let (h10, l10) = int.mul_wide(a1, b0)
+    let (h11, l11) = int.mul_wide(a1, b1)
+    let (h12, l12) = int.mul_wide(a1, b2)
+    let (h13, l13) = int.mul_wide(a1, b3)
+    let (t1, c10) = int.add_carry(r1, l10, false)
+    let (m11, c11) = int.add_carry(r2, l11, c10)
+    let (m12, c12) = int.add_carry(r3, l12, c11)
+    let (m13, c13) = int.add_carry(r4, l13, c12)
+    let (e1, _) = int.add_carry(h13, 0, c13)
+    let (s2, d11) = int.add_carry(m11, h10, false)
+    let (s3, d12) = int.add_carry(m12, h11, d11)
+    let (s4, d13) = int.add_carry(m13, h12, d12)
+    let (s5, _) = int.add_carry(e1, 0, d13)
+    let (h20, l20) = int.mul_wide(a2, b0)
+    let (h21, l21) = int.mul_wide(a2, b1)
+    let (h22, l22) = int.mul_wide(a2, b2)
+    let (h23, l23) = int.mul_wide(a2, b3)
+    let (t2, c20) = int.add_carry(s2, l20, false)
+    let (m21, c21) = int.add_carry(s3, l21, c20)
+    let (m22, c22) = int.add_carry(s4, l22, c21)
+    let (m23, c23) = int.add_carry(s5, l23, c22)
+    let (e2, _) = int.add_carry(h23, 0, c23)
+    let (u3, d21) = int.add_carry(m21, h20, false)
+    let (u4, d22) = int.add_carry(m22, h21, d21)
+    let (u5, d23) = int.add_carry(m23, h22, d22)
+    let (u6, _) = int.add_carry(e2, 0, d23)
+    let (h30, l30) = int.mul_wide(a3, b0)
+    let (h31, l31) = int.mul_wide(a3, b1)
+    let (h32, l32) = int.mul_wide(a3, b2)
+    let (h33, l33) = int.mul_wide(a3, b3)
+    let (t3, c30) = int.add_carry(u3, l30, false)
+    let (m31, c31) = int.add_carry(u4, l31, c30)
+    let (m32, c32) = int.add_carry(u5, l32, c31)
+    let (m33, c33) = int.add_carry(u6, l33, c32)
+    let (e3, _) = int.add_carry(h33, 0, c33)
+    let (t4, d31) = int.add_carry(m31, h30, false)
+    let (t5, d32) = int.add_carry(m32, h31, d31)
+    let (t6, d33) = int.add_carry(m33, h32, d32)
+    let (t7, _) = int.add_carry(e3, 0, d33)
+    reduce_words([l00, t1, t2, t3, t4, t5, t6, t7])
 }
 
 pub fn equal(a: Scalar, b: Scalar) -> bool noalloc {
