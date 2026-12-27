@@ -68,6 +68,9 @@ jobs:
         hirsel.ai/public_crypto@0/zip215/speccheck_small_order
         hirsel.ai/public_crypto@0/zip215/zip215_hashes_the_original_encoding
         hirsel.ai/public_crypto@0/zip215/zip215_torsion_and_aliases
+        hirsel.ai/public_crypto@0/known_answer_laws/blake2b_matches_hashlib_across_block_boundaries
+        hirsel.ai/public_crypto@0/known_answer_laws/twox_matches_independent_seeds
+        hirsel.ai/public_crypto@0/ristretto/multiscalar_prefixes
       floors: '{".":45}'
       corpus: |-
         . --exact hirsel.ai/public_crypto@0/zip215/wycheproof_ed25519_cofactored
