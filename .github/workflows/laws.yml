@@ -71,6 +71,8 @@ jobs:
         hirsel.ai/public_crypto@0/known_answer_laws/blake2b_matches_hashlib_across_block_boundaries
         hirsel.ai/public_crypto@0/known_answer_laws/twox_matches_independent_seeds
         hirsel.ai/public_crypto@0/ristretto/multiscalar_prefixes
+        hirsel.ai/public_crypto@0/ristretto/field_squares_at_extreme_limbs
+        hirsel.ai/public_crypto@0/ristretto/verification_residue_at_extreme_challenges
       floors: '{".":45}'
       corpus: |-
         . --exact hirsel.ai/public_crypto@0/zip215/wycheproof_ed25519_cofactored
