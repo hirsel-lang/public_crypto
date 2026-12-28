@@ -20,34 +20,10 @@ pkg fn words(a: u64, b: u64, c: u64, d: u64) -> Fe noalloc {
     Fe(w: [a, b, c, d])
 }
 
+// 2^256 is 38 modulo the prime, so a carry out of the top limb adds 38.
 fn thirty_eight(x: bool) -> u64 noalloc {
-    if x {
-        38
-    } else {
-        0
-    }
-}
-
-// 2^256 is 38 modulo the prime.
-fn reduce(t0: u64, t1: u64, t2: u64, t3: u64, t4: u64, t5: u64, t6: u64, t7: u64) -> Fe noalloc {
-    let (h0, l0) = int.mul_wide(t4, 38)
-    let (h1, l1) = int.mul_wide(t5, 38)
-    let (h2, l2) = int.mul_wide(t6, 38)
-    let (h3, l3) = int.mul_wide(t7, 38)
-    let (m0, c0) = int.add_carry(t0, l0, false)
-    let (m1, c1) = int.add_carry(t1, l1, c0)
-    let (m2, c2) = int.add_carry(t2, l2, c1)
-    let (m3, c3) = int.add_carry(t3, l3, c2)
-    let (u1, d1) = int.add_carry(m1, h0, false)
-    let (u2, d2) = int.add_carry(m2, h1, d1)
-    let (u3, d3) = int.add_carry(m3, h2, d2)
-    let (e, _) = int.add_carry(h3, 0, c3)
-    let (top, _) = int.add_carry(e, 0, d3)
-    let (w0, g0) = int.add_carry(m0, int.wrapping_mul(top, 38), false)
-    let (w1, g1) = int.add_carry(u1, 0, g0)
-    let (w2, g2) = int.add_carry(u2, 0, g1)
-    let (w3, carry) = int.add_carry(u3, 0, g2)
-    Fe(w: [int.wrapping_add(w0, thirty_eight(carry)), w1, w2, w3])
+    let (mask, _) = int.sub_borrow(0u64, 0, x)
+    mask & 38
 }
 
 pkg fn add(a: Fe, b: Fe) -> Fe noalloc {
@@ -128,7 +104,24 @@ pkg fn mul(a: Fe, b: Fe) -> Fe noalloc {
     let (t5, d32) = int.add_carry(m32, h31, d31)
     let (t6, d33) = int.add_carry(m33, h32, d32)
     let (t7, _) = int.add_carry(e3, 0, d33)
-    reduce(l00, t1, t2, t3, t4, t5, t6, t7)
+    let (f0, g0) = int.mul_wide(t4, 38)
+    let (f1, g1) = int.mul_wide(t5, 38)
+    let (f2, g2) = int.mul_wide(t6, 38)
+    let (f3, g3) = int.mul_wide(t7, 38)
+    let (n0, p0) = int.add_carry(l00, g0, false)
+    let (n1, p1) = int.add_carry(t1, g1, p0)
+    let (n2, p2) = int.add_carry(t2, g2, p1)
+    let (n3, p3) = int.add_carry(t3, g3, p2)
+    let (q1, o1) = int.add_carry(n1, f0, false)
+    let (q2, o2) = int.add_carry(n2, f1, o1)
+    let (q3, o3) = int.add_carry(n3, f2, o2)
+    let (over, _) = int.add_carry(f3, 0, p3)
+    let (top, _) = int.add_carry(over, 0, o3)
+    let (w0, k0) = int.add_carry(n0, int.wrapping_mul(top, 38), false)
+    let (w1, k1) = int.add_carry(q1, 0, k0)
+    let (w2, k2) = int.add_carry(q2, 0, k1)
+    let (w3, carry) = int.add_carry(q3, 0, k2)
+    Fe(w: [int.wrapping_add(w0, thirty_eight(carry)), w1, w2, w3])
 }
 
 pkg fn square(a: Fe) -> Fe noalloc {
@@ -153,14 +146,38 @@ pkg fn square(a: Fe) -> Fe noalloc {
     let (h1, l1) = int.mul_wide(a1, a1)
     let (h2, l2) = int.mul_wide(a2, a2)
     let (h3, l3) = int.mul_wide(a3, a3)
-    let (t1, c1) = int.add_carry(x1 << 1, h0, false)
-    let (t2, c2) = int.add_carry((x2 << 1) | (x1 >> 63), l1, c1)
-    let (t3, c3) = int.add_carry((x3 << 1) | (x2 >> 63), h1, c2)
-    let (t4, c4) = int.add_carry((x4 << 1) | (x3 >> 63), l2, c3)
-    let (t5, c5) = int.add_carry((x5 << 1) | (x4 >> 63), h2, c4)
-    let (t6, c6) = int.add_carry((x6 << 1) | (x5 >> 63), l3, c5)
-    let (t7, _) = int.add_carry(x6 >> 63, h3, c6)
-    reduce(l0, t1, t2, t3, t4, t5, t6, t7)
+    let (y1, e1) = int.add_carry(x1, x1, false)
+    let (y2, e2) = int.add_carry(x2, x2, e1)
+    let (z3, e3) = int.add_carry(x3, x3, e2)
+    let (z4, e4) = int.add_carry(x4, x4, e3)
+    let (z5, e5) = int.add_carry(x5, x5, e4)
+    let (z6, e6) = int.add_carry(x6, x6, e5)
+    let (z7, _) = int.add_carry(h3, 0, e6)
+    let (t1, c1) = int.add_carry(y1, h0, false)
+    let (t2, c2) = int.add_carry(y2, l1, c1)
+    let (t3, c3) = int.add_carry(z3, h1, c2)
+    let (t4, c4) = int.add_carry(z4, l2, c3)
+    let (t5, c5) = int.add_carry(z5, h2, c4)
+    let (t6, c6) = int.add_carry(z6, l3, c5)
+    let (t7, _) = int.add_carry(z7, 0, c6)
+    let (f0, g0) = int.mul_wide(t4, 38)
+    let (f1, g1) = int.mul_wide(t5, 38)
+    let (f2, g2) = int.mul_wide(t6, 38)
+    let (f3, g3) = int.mul_wide(t7, 38)
+    let (n0, p0) = int.add_carry(l0, g0, false)
+    let (n1, p1) = int.add_carry(t1, g1, p0)
+    let (n2, p2) = int.add_carry(t2, g2, p1)
+    let (n3, p3) = int.add_carry(t3, g3, p2)
+    let (q1, o1) = int.add_carry(n1, f0, false)
+    let (q2, o2) = int.add_carry(n2, f1, o1)
+    let (q3, o3) = int.add_carry(n3, f2, o2)
+    let (over, _) = int.add_carry(f3, 0, p3)
+    let (top, _) = int.add_carry(over, 0, o3)
+    let (w0, k0) = int.add_carry(n0, int.wrapping_mul(top, 38), false)
+    let (w1, k1) = int.add_carry(q1, 0, k0)
+    let (w2, k2) = int.add_carry(q2, 0, k1)
+    let (w3, carry) = int.add_carry(q3, 0, k2)
+    Fe(w: [int.wrapping_add(w0, thirty_eight(carry)), w1, w2, w3])
 }
 
 fn squares(a: Fe, n: u64) -> Fe noalloc {

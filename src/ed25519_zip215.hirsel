@@ -7,11 +7,11 @@ pub fn verify(public: Bytes, message: Bytes, signature: Bytes) -> bool {
         Some(value) => value,
         None => return false,
     }
-    let a8 = match ristretto255.decode_zip215_times_eight(public) {
+    let a = match ristretto255.decode_zip215(public) {
         Some(p) => p,
         None => return false,
     }
-    let r8 = match ristretto255.decode_zip215_times_eight(list.slice(signature, 0, 32)) {
+    let r = match ristretto255.decode_zip215(list.slice(signature, 0, 32)) {
         Some(p) => p,
         None => return false,
     }
@@ -20,7 +20,8 @@ pub fn verify(public: Bytes, message: Bytes, signature: Bytes) -> bool {
     std.sha512.add(mut h, public, 0, 32)
     std.sha512.add(mut h, message, 0, list.len(message))
     let k = scalar25519.from_wide(std.sha512.finish(h))
-    let s8 = scalar25519.mul(s, scalar25519.from_u64(8))
-    let check = ristretto255.mul_with_base(scalar25519.neg(k), a8, s8)
-    ristretto255.equal(check, r8)
+    let residue = ristretto255.verification_residue(k, a, s, r)
+    // Three doublings clear the torsion that ZIP-215 ignores.
+    let cleared = ristretto255.double(ristretto255.double(ristretto255.double(residue)))
+    ristretto255.equal(cleared, ristretto255.IDENTITY)
 }

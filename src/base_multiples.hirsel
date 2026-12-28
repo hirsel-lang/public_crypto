@@ -363,3 +363,362 @@ pkg const ODD: Inline[
         ),
     ),
 ]
+
+// The same odd multiples of 2^128 B.
+pkg const HIGH_ODD: Inline[
+    Affine,
+    32,
+] = [
+    Affine(
+        plus: field25519.Fe(
+            w: [0x583b04bfacad8ea2, 0x29b743e8148be884, 0x2b1e583b0810c5db, 0x2b5449e58eb3bbaa],
+        ),
+        minus: field25519.Fe(
+            w: [0x5f3a7562eb3dbe47, 0xf7ea38548ebda0b8, 0x00c3e53145747299, 0x1304e9e71627d551],
+        ),
+        t2d: field25519.Fe(
+            w: [0x789814d26adc9cfe, 0x3c1bab3f8b48dd0b, 0xda0fe1fff979c60a, 0x4468de2d7c2dd693],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0x4b5a64bf710ecdf6, 0xb14ce538462c293c, 0x3643d056d50b3ab9, 0x6af93724185b4870],
+        ),
+        minus: field25519.Fe(
+            w: [0xe90ecfab8de73e68, 0x54036f9f377e76a5, 0xf0495b0bbe015982, 0x577629c4a7f41e36],
+        ),
+        t2d: field25519.Fe(
+            w: [0x3220024509c6a888, 0xd2e036134b558973, 0x83e236233c33289f, 0x701f25bb0caec18f],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0x8dee9bd55db1beee, 0xc9c3ab370a723fb9, 0x44a8f1bf1c68d791, 0x366d44191cfd3cde],
+        ),
+        minus: field25519.Fe(
+            w: [0xfbbad48ffb5720ad, 0xee81916bdbf90d0e, 0xd4813152635543bf, 0x221104eb3f337bd8],
+        ),
+        t2d: field25519.Fe(
+            w: [0x9e3c1743f2bc8c14, 0x2eda26fcb5856c3b, 0xccb82f0e68a7fb97, 0x4167a4e6bc593244],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0xdb90e28949770eb8, 0x98fbcc2aacf440a3, 0x21354ffeded7879b, 0x1f6a3e54f26906b6],
+        ),
+        minus: field25519.Fe(
+            w: [0xb4af6cd05b9c619b, 0x2ddfc9f4b2a58480, 0x3d4fa502ebe94dc4, 0x08fc3a4c677d5f34],
+        ),
+        t2d: field25519.Fe(
+            w: [0x60a4c199d30734ea, 0x40c085b631165cd6, 0xe2333e23f7598295, 0x4f2fad0116b900d1],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0x47c27ef70e37c8cb, 0xc972aa11b971fa79, 0x67da92c7870bd336, 0x3bc6a10aa583b073],
+        ),
+        minus: field25519.Fe(
+            w: [0xafcbc5db45dc2c78, 0x2d66ab42806e07a3, 0x2a520c99411d105e, 0x3fd86de2aebd0a00],
+        ),
+        t2d: field25519.Fe(
+            w: [0x02343d82f773aecb, 0xcc30c4661fa8c695, 0x5bce16df21a65a0c, 0x5326ccb69408342c],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0xc227f192a0d2da41, 0xf65a5d746ed81d6e, 0xb0d4e4ecc1c7b08d, 0x4d4ec054daefe339],
+        ),
+        minus: field25519.Fe(
+            w: [0x9f521df92dcc5416, 0xbb1ad727e13e83da, 0x5b146093d21d62c4, 0x336d296b4cdca8fd],
+        ),
+        t2d: field25519.Fe(
+            w: [0xc4d6fc516536cb46, 0x176f722358d0fb2c, 0xe4f2bc4f8317bc29, 0x15e397726486fcb8],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0x914d3e4ea7c67900, 0xad1f81931add3b95, 0xc46ad91bfc4e0fab, 0x22751f67f4f51f2a],
+        ),
+        minus: field25519.Fe(
+            w: [0x964ab749181b45c7, 0xe5e24f183103a2ce, 0x2a75a7b63321404c, 0x306cf6d5c4b1bf10],
+        ),
+        t2d: field25519.Fe(
+            w: [0xac3366fa22060ed4, 0x6602d9eb416be258, 0xd802d0d1cf524dee, 0x71bd6e5254388c2f],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0x847832923fa62600, 0x5f65a79925947f83, 0xb340d20b7f4803d4, 0x63585a3c041f3ddc],
+        ),
+        minus: field25519.Fe(
+            w: [0x0a788e93d9457638, 0xd8bbb343ae9689d8, 0x6841d34023ee4103, 0x0ff6d3f433920dba],
+        ),
+        t2d: field25519.Fe(
+            w: [0x4f234ee871911c90, 0x1adc7a18cd4173f0, 0x84cd1f0e6306af3f, 0x311875e37124b98d],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0x1f0ff2e698108bc3, 0x22a727d034e91806, 0x65b16f3222f7ca75, 0x01507bdbfd15d7e3],
+        ),
+        minus: field25519.Fe(
+            w: [0xaee3902ba576c31e, 0x586f1f732c223c29, 0x6e2ebed0d51d9cfa, 0x4e66ac10fd10d434],
+        ),
+        t2d: field25519.Fe(
+            w: [0x30396ee64bc41599, 0xc5c89650056c7211, 0x1af03fdddfc3912b, 0x438f9bd6192b4384],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0xec32585daccd272f, 0x47c997043d288b4a, 0x2669bd01916706a8, 0x015c0ef329180b10],
+        ),
+        minus: field25519.Fe(
+            w: [0x36705a0bcbe14a0d, 0xa9d80ff55fc6da31, 0x70986aded7befdd0, 0x4145064c98da4660],
+        ),
+        t2d: field25519.Fe(
+            w: [0x2590a888b7d09367, 0xa42ad90b5f6942c4, 0x0380e0b822edcb81, 0x56e25ac10737b7ad],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0xb001d2b8026b8590, 0x7c3ce44e7b1d5227, 0xd8255fac7d6b6d17, 0x632c55dd101c8aee],
+        ),
+        minus: field25519.Fe(
+            w: [0x697f1580342a6fe1, 0x7e1d0a24e1e42ce2, 0xcbab5b83e44712c8, 0x2c8a5e973ef7db69],
+        ),
+        t2d: field25519.Fe(
+            w: [0x44d6c193876345c2, 0x8f33ef671c578165, 0x0b696b37e6927466, 0x3a5a6262b1a1a049],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0x07d19c42facd1780, 0xd53edc5e6175fcd6, 0x58338386d8a9f16d, 0x15f8ae4ed49e8a43],
+        ),
+        minus: field25519.Fe(
+            w: [0xafedfca0b051ef04, 0xb4b8a15618988d25, 0xb7bf3ce271119608, 0x19a524af38331057],
+        ),
+        t2d: field25519.Fe(
+            w: [0x03cd27cce400e185, 0x355b17c3c31f1526, 0xae95a31dc31acae0, 0x36673a998c9ac031],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0x35889ca34e10ecfb, 0x4d8224d8cd7d6b38, 0x80c7445283551df6, 0x1ce5a759e08b7941],
+        ),
+        minus: field25519.Fe(
+            w: [0x0c8f10d0b964a572, 0xa2f5e735ea75c560, 0xf2343fe774c3ab46, 0x444d4a2c22c35bab],
+        ),
+        t2d: field25519.Fe(
+            w: [0x14966e793cb6768e, 0x4ae9d01453b4d601, 0x69ca76509a1b8338, 0x7fb66e8309c4c9cc],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0x14fbc8b356ff458d, 0x3983875974599dcd, 0xa70889c566fae3c1, 0x7f3ef8f7b5560686],
+        ),
+        minus: field25519.Fe(
+            w: [0xa295ce99fd251dd3, 0xd876a8a9116dbf04, 0x6c24a3b2158420e5, 0x322e6c8b12009e52],
+        ),
+        t2d: field25519.Fe(
+            w: [0x14fb4cc4aa042df9, 0x982698948ce88a99, 0x056aaa94a63f551c, 0x77e06912f5320223],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0x7d413f9b22c65837, 0xebc1c53c88e92cf0, 0xa05826a4c560fc71, 0x3585c71403cffd3b],
+        ),
+        minus: field25519.Fe(
+            w: [0x26b572e5e0d95853, 0xc98bc3c327b91133, 0x80706d13a77ac1a9, 0x22d879bddc127787],
+        ),
+        t2d: field25519.Fe(
+            w: [0x192e81d236a6a6cd, 0x6a54f16db7ea4b50, 0xfbd8143e291e0a59, 0x3d574f25add603be],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0xabbe256ee47de376, 0x4a316ef96a8436e2, 0x79cc73fa9f1a6937, 0x244dc732037d6624],
+        ),
+        minus: field25519.Fe(
+            w: [0xbc39f82bcff9065b, 0xe4e795317f9c4984, 0xb45237274660f9c9, 0x03843b767d26fe45],
+        ),
+        t2d: field25519.Fe(
+            w: [0xa9ae73abe9cb5a6a, 0xa070367ff88367c6, 0x527264da59a832e7, 0x440796ea389115f1],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0x5939bc3cb162a2bb, 0x46c99aa45e8b97cc, 0xa51e5a0df17cbef6, 0x57e43c54014a2dcf],
+        ),
+        minus: field25519.Fe(
+            w: [0xe61856b845f227fc, 0x7d28f053bdfaab88, 0x7c8fba48e069354b, 0x61ad6337f65bbd66],
+        ),
+        t2d: field25519.Fe(
+            w: [0x692762279774ac84, 0x1e2ad447e49ae383, 0x46b798e7cb957286, 0x3a65f7dd94d55e1a],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0x8dabed969bc070a1, 0x42399edbc1bccc6d, 0xc369a7ae2c1f6949, 0x0e7e86ee8743df16],
+        ),
+        minus: field25519.Fe(
+            w: [0xe20055144757a6b6, 0x64aff99f5719a5dc, 0x2c1d81f6c2d085e6, 0x7b523191c96d630f],
+        ),
+        t2d: field25519.Fe(
+            w: [0x5cc5d626a40bf9a7, 0xfcc2c0e21855bfc7, 0x2e77a2d4b992ab57, 0x5a3bdac13ee0e143],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0xeb32be74ea341cfe, 0xa23d118da95e2372, 0x285e9e415ca2f779, 0x2e2dbcf8ee8b1cd9],
+        ),
+        minus: field25519.Fe(
+            w: [0x923791c45a90de4e, 0xbe3e87966fbe150f, 0xee8f0968cb8c1c97, 0x2438accd12b3a23a],
+        ),
+        t2d: field25519.Fe(
+            w: [0xf31438165e7d9718, 0xa1868b063543135d, 0x0d6356e5cc4f5941, 0x422533da4f81c47e],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0xeacc8f3afda677c8, 0x11dc95920a594763, 0xaaac6ef13c5ff8c6, 0x191a5a7a068d152e],
+        ),
+        minus: field25519.Fe(
+            w: [0x3abdb76578afe5c2, 0x43be6fb27d50e6cb, 0xea34683cd9bbf60e, 0x3b7412cb9a7fbda1],
+        ),
+        t2d: field25519.Fe(
+            w: [0x4bbb873dccf344d2, 0x8044260bcd8b3e4a, 0xade11fe623786920, 0x460c73b39c1a5311],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0x7c70112ca4f0f4f6, 0x5d695ab549d4df0b, 0xb3c834131cc2a669, 0x4389281dffb6e4ad],
+        ),
+        minus: field25519.Fe(
+            w: [0xce785036c8b413ee, 0x69ae4c6bd4f83fe5, 0xa4f4f56b9122a46a, 0x12fa9323f7e5bdad],
+        ),
+        t2d: field25519.Fe(
+            w: [0xa2752c7e0f016661, 0xd7847732ee11a23d, 0x55d9ef40d1daf7a8, 0x62fe4f3291fd6b5f],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0x3235f1a481edeb9b, 0x938e0150cc61cd2b, 0x76e89ac832737f61, 0x589b10bc4ac89e6f],
+        ),
+        minus: field25519.Fe(
+            w: [0x5680ab3c808aaf43, 0x2818937efa6296c3, 0x9fede48c6dd80529, 0x256b2752571aa3d5],
+        ),
+        t2d: field25519.Fe(
+            w: [0x8c3e00941a089098, 0x69d1a47f69f3a82d, 0xcf488beb15236ad7, 0x1d5dd5b4ca3c5a31],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0xbacfb0aab96c6533, 0x71dbff6bc9d19975, 0x7635fc8385bffbcf, 0x4bc64f58d2b8c718],
+        ),
+        minus: field25519.Fe(
+            w: [0x5ffffe2411806b63, 0xd757a61887875fda, 0xe6bdd8f5e348e19e, 0x5644538565c130d1],
+        ),
+        t2d: field25519.Fe(
+            w: [0x4953dcb4702c6e41, 0x5ff34105e462ea03, 0x24429e5f819d97ab, 0x2c732edb160dd3aa],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0x5812222cc0d07bab, 0x46fcb1baa534b2cf, 0x1613aa9705a648cd, 0x15ade612e6705a89],
+        ),
+        minus: field25519.Fe(
+            w: [0x80fb65bf0e5ed659, 0x0290dd5d6c3ad47c, 0xd785101a8f93aee1, 0x61c92798070e78ed],
+        ),
+        t2d: field25519.Fe(
+            w: [0xcb38cd68c78711d3, 0x155275fd26040a0b, 0x7f8fc2bad827e59b, 0x0963e77388ee254f],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0xed82264005dc8586, 0x14dccabae11634ba, 0x50a336d8ccd6684a, 0x66dc12d7d57aac6a],
+        ),
+        minus: field25519.Fe(
+            w: [0x59ae3efec21c94c1, 0x7efc7fec63226e79, 0x5b78cc318892d83f, 0x6db201a6feaab0fb],
+        ),
+        t2d: field25519.Fe(
+            w: [0x9f14f29891a13848, 0x752dbdcb0eb5e726, 0x316806eba6c73391, 0x6ff28eedde2f0d33],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0x890100059da1c56a, 0x5b06260d6f28f315, 0xeb9486c7563a26d1, 0x39c3757ed5767b9f],
+        ),
+        minus: field25519.Fe(
+            w: [0x321502ba3c9be64b, 0x9d4a38dba225304e, 0x33ad7c802db2d43b, 0x4ca73314cb2e8778],
+        ),
+        t2d: field25519.Fe(
+            w: [0x4e5cef5ee736feb6, 0x575ee66c408af41a, 0x8949ea58ac23435a, 0x29b77da7cfa38d61],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0xf1dae519eb3bc54c, 0x878209bef3020ea6, 0xcc800e7656ffb055, 0x077ac5d895f34c9c],
+        ),
+        minus: field25519.Fe(
+            w: [0x09f46ae5a0af5405, 0x3ddeeed264c47ba6, 0xc40f9f356f3d2cb6, 0x19cb6e163a013163],
+        ),
+        t2d: field25519.Fe(
+            w: [0xd05b2d49cd928467, 0x90f888438b78c52b, 0xea70d1a0624f9355, 0x28cf075cfbfc7248],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0xd261f10e761c1c78, 0x5a7913f98f365039, 0x83e1b72b3db159e8, 0x463667375232d7f0],
+        ),
+        minus: field25519.Fe(
+            w: [0x7eaeb9c4b96ff18d, 0x81104456cfe10c4b, 0x9968ebb382d05a40, 0x13cdcd90e4a5297f],
+        ),
+        t2d: field25519.Fe(
+            w: [0xbde161b0544b9705, 0x7378db0418b42439, 0xd9266db15a30f15c, 0x63cc2a7767140e15],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0x3444eb5c5ffbf0b3, 0xdc032cd2a2bb0c42, 0x4eda889602485100, 0x0addf10182f7ab46],
+        ),
+        minus: field25519.Fe(
+            w: [0x100962eb41f9ecc0, 0x9e07c23521899406, 0x26494018c05a154b, 0x2e8544994b549e8c],
+        ),
+        t2d: field25519.Fe(
+            w: [0x5ae1c4803721e2ae, 0x8eceb4e0fbfd7b08, 0x02d23b8c052065be, 0x6ae105ca6cc979e5],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0x3e0d29058c9c2292, 0x6b85d0e92ab230f2, 0x26b29318c105f879, 0x5f5013fc96f983b2],
+        ),
+        minus: field25519.Fe(
+            w: [0xeee0ce59e4571614, 0x7fa4b6ec281775f2, 0x92e43268463af842, 0x5441142a05935e3a],
+        ),
+        t2d: field25519.Fe(
+            w: [0x925e3b8b840cdcc4, 0x0e37420963e15515, 0xb33e4dd629b97503, 0x192ca5e2c5141491],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0x9a5b4a2eae439c17, 0xcdc8b14b6df4497a, 0x634c00476a0ab97f, 0x5ffc080de83d2483],
+        ),
+        minus: field25519.Fe(
+            w: [0xc1f7577cb7836d46, 0x3a7864275efff3b0, 0x54e344531311ec98, 0x35328da078d7316b],
+        ),
+        t2d: field25519.Fe(
+            w: [0x17e7f3b741e8b96a, 0x5c88d3d77f6dfc0a, 0x49e65ef6d01b2a6c, 0x79f2a61578d3bb7d],
+        ),
+    ),
+    Affine(
+        plus: field25519.Fe(
+            w: [0x678019357f78bb71, 0xd30d9f4ed6c0f5b8, 0xb04513d8a676c12a, 0x68d85d91b1e9e4ae],
+        ),
+        minus: field25519.Fe(
+            w: [0x4057dda43a9bc6fc, 0x1e784ef72c8fca8a, 0x7d10dc0f4cbd49b1, 0x2dc637f3ee129bde],
+        ),
+        t2d: field25519.Fe(
+            w: [0x8eb489f50b888e89, 0x4220259738638365, 0x88c3a8dbf48da011, 0x0c821cbd654fb133],
+        ),
+    ),
+]

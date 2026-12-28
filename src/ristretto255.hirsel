@@ -248,12 +248,11 @@ fn add_affine(a: Point, c: base_multiples.Affine, negative: bool) -> Factors noa
     add_factors(a, c.plus, c.minus, field25519.add(a.z, a.z), c.t2d, negative)
 }
 
-fn add_base_digit(mut k: Factors, d: u8) noalloc {
+fn add_base_digit(mut k: Factors, tab: Inline[base_multiples.Affine, 32], d: u8) noalloc {
     if d == 0 {
         return
     }
-    let c = base_multiples.ODD[int.widen((d & 0x7f) / 2)]
-    k = add_affine(point(k), c, d >= 0x80)
+    k = add_affine(point(k), tab[int.widen((d & 0x7f) / 2)], d >= 0x80)
 }
 
 const IDENTITY_FACTORS: Factors = Factors(
@@ -275,24 +274,40 @@ fn digit_count(digits: Inline[u8, 256]) -> u64 noalloc {
     i
 }
 
-// a * p + b * B for the base point B. Variable time, as are all the multiplications here:
-// callers pass public scalars and points only.
-pkg fn mul_with_base(a: scalar25519.Scalar, p: Point, b: scalar25519.Scalar) -> Point noalloc {
-    let digits = scalar25519.signed_digits(a, 5)
-    let base_digits = scalar25519.signed_digits(b, 7)
-    let tab = odd_multiples(p)
-    let mut k = IDENTITY_FACTORS
-    let mut i = 256u64
-    while i > 0 && digits[i - 1] == 0 && base_digits[i - 1] == 0 {
-        i -= 1
-    }
+// v * (s * B - k * a - r) for the base point B and some v that is not zero modulo l. With
+// v * k reduced to a half-size u, all four scalars have about 128 bits. Variable time, as are
+// all the multiplications here: callers pass public scalars and points only.
+pkg fn verification_residue(
+    k: scalar25519.Scalar,
+    a: Point,
+    s: scalar25519.Scalar,
+    r: Point,
+) -> Point noalloc {
+    let (u, negative, v) = scalar25519.halve(k)
+    let (low, high) = scalar25519.halves(scalar25519.mul(v, s))
+    let a_digits = scalar25519.signed_digits(u, 5)
+    let r_digits = scalar25519.signed_digits(v, 5)
+    let low_digits = scalar25519.signed_digits(low, 7)
+    let high_digits = scalar25519.signed_digits(high, 7)
+    let a_tab = odd_multiples(
+        if negative {
+            a
+        } else {
+            neg(a)
+        },
+    )
+    let r_tab = odd_multiples(neg(r))
+    let mut acc = IDENTITY_FACTORS
+    let mut i = 129u64
     while i > 0 {
         i -= 1
-        k = twice(k)
-        add_digit(mut k, tab, digits[i])
-        add_base_digit(mut k, base_digits[i])
+        acc = twice(acc)
+        add_digit(mut acc, a_tab, a_digits[i])
+        add_digit(mut acc, r_tab, r_digits[i])
+        add_base_digit(mut acc, base_multiples.ODD, low_digits[i])
+        add_base_digit(mut acc, base_multiples.HIGH_ODD, high_digits[i])
     }
-    point(k)
+    point(acc)
 }
 
 pub fn mul(s: scalar25519.Scalar, p: Point) -> Point noalloc {
@@ -309,13 +324,16 @@ pub fn mul(s: scalar25519.Scalar, p: Point) -> Point noalloc {
 }
 
 pub fn mul_base(s: scalar25519.Scalar) -> Point noalloc {
-    let digits = scalar25519.signed_digits(s, 7)
+    let (low, high) = scalar25519.halves(s)
+    let low_digits = scalar25519.signed_digits(low, 7)
+    let high_digits = scalar25519.signed_digits(high, 7)
     let mut k = IDENTITY_FACTORS
-    let mut i = digit_count(digits)
+    let mut i = 129u64
     while i > 0 {
         i -= 1
         k = twice(k)
-        add_base_digit(mut k, digits[i])
+        add_base_digit(mut k, base_multiples.ODD, low_digits[i])
+        add_base_digit(mut k, base_multiples.HIGH_ODD, high_digits[i])
     }
     point(k)
 }
@@ -542,8 +560,8 @@ fn half(data: Bytes, at: u64) -> field25519.Fe noalloc {
     field25519.words(f.w[0], f.w[1], f.w[2], f.w[3] & 0x7fffffffffffffff)
 }
 
-// Clear Edwards torsion before the point enters Ristretto arithmetic.
-pkg fn decode_zip215_times_eight(data: Bytes) -> Option[Point] noalloc {
+// The point may have Edwards torsion, which Ristretto arithmetic does not ignore.
+pkg fn decode_zip215(data: Bytes) -> Option[Point] noalloc {
     if list.len(data) != 32 {
         return None
     }
@@ -560,8 +578,7 @@ pkg fn decode_zip215_times_eight(data: Bytes) -> Option[Point] noalloc {
     } else {
         root
     }
-    let p = Point(x: x, y: y, z: field25519.ONE, t: field25519.mul(x, y))
-    Some(double(double(double(p))))
+    Some(Point(x: x, y: y, z: field25519.ONE, t: field25519.mul(x, y)))
 }
 
 pub fn from_uniform_bytes(data: Bytes) -> Option[Point] noalloc {

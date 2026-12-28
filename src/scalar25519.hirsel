@@ -221,3 +221,80 @@ pkg fn signed_digits(s: Scalar, width: u64) -> Inline[u8, 256] noalloc {
     }
     out
 }
+
+/// The low 128 bits of a scalar, and the rest of it.
+pkg fn halves(s: Scalar) -> (Scalar, Scalar) noalloc {
+    (Scalar(w: [s.w[0], s.w[1], 0, 0]), Scalar(w: [s.w[2], s.w[3], 0, 0]))
+}
+
+fn bit_length(w: Inline[u64, 4]) -> u64 noalloc {
+    let mut i = 3u64
+    while i > 0 && w[i] == 0 {
+        i -= 1
+    }
+    let zeros: u64 = int.widen(int.leading_zeros(w[i]))
+    (i + 1) * 64 - zeros
+}
+
+fn shifted(w: Inline[u64, 4], n: u64) -> Inline[u64, 4] noalloc {
+    let mut x = w
+    let mut bits = n
+    while bits >= 64 {
+        x = [0, x[0], x[1], x[2]]
+        bits -= 64
+    }
+    if bits == 0 {
+        return x
+    }
+    let back = 64 - bits
+    [
+        x[0] << bits,
+        (x[1] << bits) | (x[0] >> back),
+        (x[2] << bits) | (x[1] >> back),
+        (x[3] << bits) | (x[2] >> back),
+    ]
+}
+
+fn minus(a: Inline[u64, 4], b: Inline[u64, 4]) -> (Inline[u64, 4], bool) noalloc {
+    let (w0, c0) = int.sub_borrow(a[0], b[0], false)
+    let (w1, c1) = int.sub_borrow(a[1], b[1], c0)
+    let (w2, c2) = int.sub_borrow(a[2], b[2], c1)
+    let (w3, c3) = int.sub_borrow(a[3], b[3], c2)
+    ([w0, w1, w2, w3], c3)
+}
+
+// Integers u and v with v * k = u or -u modulo l, the flag telling which. Both are below
+// 2^127 and v is not zero: Euclid's algorithm on l and k, stopped halfway.
+pkg fn halve(k: Scalar) -> (Scalar, bool, Scalar) noalloc {
+    let mut r0 = L
+    let mut r1 = k.w
+    let mut v0: Inline[u64, 4] = [0; 4]
+    let mut v1: Inline[u64, 4] = [1, 0, 0, 0]
+    let mut negative = false
+    while (r1[3] | r1[2] | (r1[1] >> 63)) != 0 {
+        let mut n = bit_length(r0) - bit_length(r1)
+        let (first, under) = minus(r0, shifted(r1, n))
+        let mut rest = first
+        if under {
+            n -= 1
+            let (second, _) = minus(r0, shifted(r1, n))
+            rest = second
+        }
+        let more = shifted(v1, n)
+        let (low, carry) = int.add_carry(v0[0], more[0], false)
+        let (high, _) = int.add_carry(v0[1], more[1], carry)
+        let sum: Inline[u64, 4] = [low, high, 0, 0]
+        let (_, less) = minus(rest, r1)
+        if less {
+            r0 = r1
+            r1 = rest
+            v0 = v1
+            v1 = sum
+            negative = !negative
+        } else {
+            r0 = rest
+            v0 = sum
+        }
+    }
+    (Scalar(w: r1), negative, Scalar(w: v1))
+}

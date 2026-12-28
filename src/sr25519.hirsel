@@ -26,20 +26,19 @@ pkg fn split(signature: Bytes) -> (Bytes, Bytes) {
     (r, s)
 }
 
-// Accepts iff [s]B - [k]A encodes to the committed R; R itself is never decoded.
+// Accepts iff [s]B - [k]A encodes to the committed R. Only a canonical encoding decodes, so
+// comparing the points decides the same.
 pkg fn check(
     public: ristretto255.Point,
     k: scalar25519.Scalar,
     s: scalar25519.Scalar,
     r: Bytes,
 ) -> bool {
-    let commitment = ristretto255.mul_with_base(scalar25519.neg(k), public, s)
-    let mut got: Bytes = list.with_capacity(32)
-    let e = ristretto255.encode(commitment)
-    for i in 0u64 .. 32 {
-        list.push(mut got, e[i])
+    let Some(commitment) = ristretto255.decode(r) else {
+        return false
     }
-    got == r
+    let residue = ristretto255.verification_residue(k, public, s, commitment)
+    ristretto255.equal(residue, ristretto255.IDENTITY)
 }
 
 pkg fn decode_public(public: Bytes) -> Option[ristretto255.Point] noalloc {

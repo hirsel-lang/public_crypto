@@ -353,3 +353,62 @@ fn multiscalar_prefixes() -> Result[(), ()] {
     assert(encoded(ristretto255.multiscalar_mul(zeros, points)) == support.hex(MULTIPLES[0]))
     Ok(())
 }
+
+@test
+fn verification_residue_at_extreme_challenges() -> Result[(), ()] {
+    let public = ristretto255.mul_base(scalar25519.from_wide(support.wide(support.pattern(64, 6))))
+    let mut challenges: List[
+        scalar25519.Scalar,
+    ] = [
+        scalar25519.ZERO,
+        scalar25519.ONE,
+        scalar(MINUS_ONE_HEX),
+        scalar("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0f"),
+    ]
+    // 2^1, 2^2, ..., 2^251, and the scalar on each side of every one.
+    let mut power = scalar25519.ONE
+    for _ in 1u64 .. 252 {
+        power = scalar25519.add(power, power)
+        list.push(mut challenges, power)
+        list.push(mut challenges, scalar25519.sub(power, scalar25519.ONE))
+        list.push(mut challenges, scalar25519.add(power, scalar25519.ONE))
+    }
+    for i in 0u64 .. list.len(challenges) {
+        let k = challenges[i]
+        let s = challenges[list.len(challenges) - 1 - i]
+        let r = ristretto255.sub(ristretto255.mul_base(s), ristretto255.mul(k, public))
+        let holds = ristretto255.verification_residue(k, public, s, r)
+        assert(ristretto255.equal(holds, ristretto255.IDENTITY))
+        let wrong = ristretto255.add(r, ristretto255.BASEPOINT)
+        let fails = ristretto255.verification_residue(k, public, s, wrong)
+        assert(!ristretto255.equal(fails, ristretto255.IDENTITY))
+    }
+    Ok(())
+}
+
+@test
+fn field_squares_at_extreme_limbs() -> Result[(), ()] {
+    let limbs: Inline[
+        u64,
+        7,
+    ] = [
+        0,
+        1,
+        0x7fffffffffffffff,
+        0x8000000000000000,
+        0xffffffffffffffda,
+        0xffffffffffffffed,
+        0xffffffffffffffff,
+    ]
+    for a in limbs {
+        for b in limbs {
+            for c in limbs {
+                for d in limbs {
+                    let x = field25519.words(a, b, c, d)
+                    assert(field25519.equal(field25519.square(x), field25519.mul(x, x)))
+                }
+            }
+        }
+    }
+    Ok(())
+}
