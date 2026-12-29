@@ -3,7 +3,7 @@ pkg_v1.Workspace(
     root_package: Some(Package(
         name: "hirsel.ai/public_crypto",
         version: "0.1.0",
-        min_hirsel: "0.5.1",
+        min_hirsel: "0.6.0",
         description: Some(
             "Public hashing, Merlin transcripts, Ristretto255, sr25519 verification and public soft derivation, ZIP-215 and SS58.",
         ),
