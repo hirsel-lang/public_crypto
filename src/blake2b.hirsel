@@ -105,6 +105,26 @@ fn words(input: Bytes, at: u64) -> Simd[u64, 2] noalloc {
     simd.cast(v)
 }
 
+// Where `compress_blocks` finds the message words of each round: sixteen times the word's index. A
+// row takes four, for its first, third, second and fourth lane.
+const PLACES: Inline[
+    Inline[u8, 16],
+    12,
+] = [
+    [0, 64, 32, 96, 16, 80, 48, 112, 224, 160, 128, 192, 240, 176, 144, 208],
+    [224, 144, 64, 208, 160, 240, 128, 96, 80, 0, 16, 176, 48, 32, 192, 112],
+    [176, 80, 192, 240, 128, 32, 0, 208, 144, 48, 160, 112, 64, 96, 224, 16],
+    [112, 208, 48, 176, 144, 192, 16, 224, 240, 80, 32, 64, 128, 160, 96, 0],
+    [144, 32, 80, 160, 0, 64, 112, 240, 48, 176, 224, 96, 208, 192, 16, 128],
+    [32, 0, 96, 128, 192, 176, 160, 48, 16, 112, 64, 240, 144, 80, 208, 224],
+    [192, 224, 16, 64, 80, 208, 240, 160, 128, 96, 0, 144, 176, 48, 112, 32],
+    [208, 192, 112, 48, 176, 16, 224, 144, 32, 240, 80, 128, 160, 64, 0, 96],
+    [96, 176, 224, 0, 240, 48, 144, 128, 160, 208, 192, 16, 80, 112, 32, 64],
+    [160, 112, 128, 16, 32, 96, 64, 80, 208, 144, 240, 48, 0, 224, 176, 192],
+    [0, 64, 32, 96, 16, 80, 48, 112, 224, 160, 128, 192, 240, 176, 144, 208],
+    [224, 144, 64, 208, 160, 240, 128, 96, 80, 0, 16, 176, 48, 32, 192, 112],
+]
+
 fn compress_blocks(
     mut h: Inline[u64, 8],
     input: Bytes,
@@ -120,6 +140,10 @@ fn compress_blocks(
     let iv: Row = simd.from([IV0, IV1, IV2, IV3])
     let mut low = init_low
     let mut high = init_high
+    let zero: Simd[u64, 2] = simd.splat(0)
+    // Each message word twice: beside a zero lane, and 256 bytes on after one. A row of any four
+    // words is then the sum of two reads. The last sixteen bytes let any `u8` be a place.
+    let mut m: Inline[u8, 528] = [0; 528]
     let mut at = start
     while at < end {
         if step_count {
@@ -129,14 +153,30 @@ fn compress_blocks(
                 high = int.wrapping_add(high, 1)
             }
         }
-        let m0 = words(input, at)
-        let m1 = words(input, at + 16)
-        let m2 = words(input, at + 32)
-        let m3 = words(input, at + 48)
-        let m4 = words(input, at + 64)
-        let m5 = words(input, at + 80)
-        let m6 = words(input, at + 96)
-        let m7 = words(input, at + 112)
+        let block = list.slice(input, at, at + 128)
+        for i in 0u64 .. 8 {
+            let v = words(block, i * 16)
+            inline.set_lanes(
+                mut m,
+                i * 32,
+                (simd.cast(simd.shuffle(v, zero, [0, 2])) : Simd[u8, 16]),
+            )
+            inline.set_lanes(
+                mut m,
+                i * 32 + 16,
+                (simd.cast(simd.shuffle(v, zero, [1, 3])) : Simd[u8, 16]),
+            )
+            inline.set_lanes(
+                mut m,
+                i * 32 + 256,
+                (simd.cast(simd.shuffle(zero, v, [0, 2])) : Simd[u8, 16]),
+            )
+            inline.set_lanes(
+                mut m,
+                i * 32 + 272,
+                (simd.cast(simd.shuffle(zero, v, [1, 3])) : Simd[u8, 16]),
+            )
+        }
         let last = if last_final && at + 128 == end {
             ~IV6
         } else {
@@ -146,318 +186,81 @@ fn compress_blocks(
         let mut b = h1
         let mut c = iv
         let mut d: Row = simd.from([IV4 ^ low, IV5 ^ high, last, IV7])
-        let x = simd.join(simd.shuffle(m0, m1, [0, 2]), simd.shuffle(m2, m3, [0, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m0, m1, [1, 3]), simd.shuffle(m2, m3, [1, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = up(a)
-        c = down(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m7, m4, [0, 2]), simd.shuffle(m5, m6, [0, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m7, m4, [1, 3]), simd.shuffle(m5, m6, [1, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = down(a)
-        c = up(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m7, m2, [0, 2]), simd.shuffle(m4, m6, [1, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m5, m4, [0, 2]), simd.shuffle(m7, m3, [1, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = up(a)
-        c = down(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m2, m0, [1, 3]), simd.shuffle(m0, m5, [0, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m1, m6, [1, 2]), simd.shuffle(m1, m3, [0, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = down(a)
-        c = up(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m5, m6, [1, 2]), simd.shuffle(m2, m7, [1, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m4, m0, [0, 2]), simd.shuffle(m1, m6, [0, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = up(a)
-        c = down(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m4, m5, [1, 2]), simd.shuffle(m1, m3, [1, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m2, m7, [0, 2]), simd.shuffle(m3, m0, [0, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = down(a)
-        c = up(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m3, m1, [1, 3]), simd.shuffle(m6, m5, [1, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m4, m0, [1, 3]), simd.shuffle(m6, m7, [0, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = up(a)
-        c = down(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m7, m1, [1, 2]), simd.shuffle(m2, m2, [1, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m4, m3, [0, 2]), simd.shuffle(m5, m0, [0, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = down(a)
-        c = up(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m4, m2, [1, 3]), simd.shuffle(m1, m5, [0, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m0, m3, [0, 3]), simd.shuffle(m2, m7, [0, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = up(a)
-        c = down(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m1, m7, [1, 2]), simd.shuffle(m5, m3, [1, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m6, m0, [1, 3]), simd.shuffle(m6, m4, [0, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = down(a)
-        c = up(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m1, m3, [0, 2]), simd.shuffle(m0, m4, [0, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m6, m5, [0, 2]), simd.shuffle(m5, m1, [1, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = up(a)
-        c = down(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m0, m2, [1, 2]), simd.shuffle(m3, m7, [1, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m4, m6, [1, 3]), simd.shuffle(m2, m7, [1, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = down(a)
-        c = up(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m6, m0, [0, 3]), simd.shuffle(m7, m2, [0, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m2, m7, [1, 3]), simd.shuffle(m6, m5, [1, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = up(a)
-        c = down(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m4, m0, [0, 2]), simd.shuffle(m3, m4, [0, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m5, m3, [1, 3]), simd.shuffle(m1, m1, [1, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = down(a)
-        c = up(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m6, m3, [1, 3]), simd.shuffle(m6, m1, [0, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m5, m7, [1, 2]), simd.shuffle(m0, m4, [1, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = up(a)
-        c = down(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m1, m2, [0, 3]), simd.shuffle(m7, m4, [1, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m5, m0, [0, 2]), simd.shuffle(m2, m3, [0, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = down(a)
-        c = up(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m3, m7, [0, 2]), simd.shuffle(m5, m0, [1, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m7, m4, [1, 3]), simd.shuffle(m1, m4, [1, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = up(a)
-        c = down(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m5, m6, [0, 2]), simd.shuffle(m6, m0, [1, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m2, m1, [1, 2]), simd.shuffle(m3, m2, [1, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = down(a)
-        c = up(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m5, m4, [0, 2]), simd.shuffle(m3, m0, [1, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m1, m2, [0, 2]), simd.shuffle(m3, m2, [0, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = up(a)
-        c = down(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m6, m7, [1, 3]), simd.shuffle(m4, m1, [1, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m0, m5, [0, 3]), simd.shuffle(m7, m6, [0, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = down(a)
-        c = up(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m0, m1, [0, 2]), simd.shuffle(m2, m3, [0, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m0, m1, [1, 3]), simd.shuffle(m2, m3, [1, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = up(a)
-        c = down(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m7, m4, [0, 2]), simd.shuffle(m5, m6, [0, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m7, m4, [1, 3]), simd.shuffle(m5, m6, [1, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = down(a)
-        c = up(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m7, m2, [0, 2]), simd.shuffle(m4, m6, [1, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m5, m4, [0, 2]), simd.shuffle(m7, m3, [1, 2]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = up(a)
-        c = down(c)
-        d = across(d)
-        let x = simd.join(simd.shuffle(m2, m0, [1, 3]), simd.shuffle(m0, m5, [0, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, x), b)
-        d = turn32(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn24(b ^ c)
-        let y = simd.join(simd.shuffle(m1, m6, [1, 2]), simd.shuffle(m1, m3, [0, 3]))
-        a = simd.wrapping_add(simd.wrapping_add(a, y), b)
-        d = turn16(d ^ a)
-        c = simd.wrapping_add(c, d)
-        b = turn63(b ^ c)
-        a = down(a)
-        c = up(c)
-        d = across(d)
+        // Both places of a row are read before its words, so that they stay in registers of their
+        // own. The compiler can only join the halves of a row then.
+        for r in 0u64 .. 12 {
+            let places = PLACES[r]
+            let p0: u64 = int.widen(places[0])
+            let p1: u64 = int.widen(places[1])
+            let p2: u64 = int.widen(places[2])
+            let p3: u64 = int.widen(places[3])
+            let x: Row = simd.join(
+                (simd.cast((inline.lanes(m, p0) : Simd[u8, 16])) : Simd[u64, 2]),
+                (simd.cast((inline.lanes(m, p1) : Simd[u8, 16])) : Simd[u64, 2]),
+            )
+            let y: Row = simd.join(
+                (simd.cast((inline.lanes(m, p2 + 256) : Simd[u8, 16])) : Simd[u64, 2]),
+                (simd.cast((inline.lanes(m, p3 + 256) : Simd[u8, 16])) : Simd[u64, 2]),
+            )
+            a = simd.wrapping_add(simd.wrapping_add(a, simd.wrapping_add(x, y)), b)
+            d = turn32(d ^ a)
+            c = simd.wrapping_add(c, d)
+            b = turn24(b ^ c)
+            let p0: u64 = int.widen(places[4])
+            let p1: u64 = int.widen(places[5])
+            let p2: u64 = int.widen(places[6])
+            let p3: u64 = int.widen(places[7])
+            let x: Row = simd.join(
+                (simd.cast((inline.lanes(m, p0) : Simd[u8, 16])) : Simd[u64, 2]),
+                (simd.cast((inline.lanes(m, p1) : Simd[u8, 16])) : Simd[u64, 2]),
+            )
+            let y: Row = simd.join(
+                (simd.cast((inline.lanes(m, p2 + 256) : Simd[u8, 16])) : Simd[u64, 2]),
+                (simd.cast((inline.lanes(m, p3 + 256) : Simd[u8, 16])) : Simd[u64, 2]),
+            )
+            a = simd.wrapping_add(simd.wrapping_add(a, simd.wrapping_add(x, y)), b)
+            d = turn16(d ^ a)
+            c = simd.wrapping_add(c, d)
+            b = turn63(b ^ c)
+            a = up(a)
+            c = down(c)
+            d = across(d)
+            let p0: u64 = int.widen(places[8])
+            let p1: u64 = int.widen(places[9])
+            let p2: u64 = int.widen(places[10])
+            let p3: u64 = int.widen(places[11])
+            let x: Row = simd.join(
+                (simd.cast((inline.lanes(m, p0) : Simd[u8, 16])) : Simd[u64, 2]),
+                (simd.cast((inline.lanes(m, p1) : Simd[u8, 16])) : Simd[u64, 2]),
+            )
+            let y: Row = simd.join(
+                (simd.cast((inline.lanes(m, p2 + 256) : Simd[u8, 16])) : Simd[u64, 2]),
+                (simd.cast((inline.lanes(m, p3 + 256) : Simd[u8, 16])) : Simd[u64, 2]),
+            )
+            a = simd.wrapping_add(simd.wrapping_add(a, simd.wrapping_add(x, y)), b)
+            d = turn32(d ^ a)
+            c = simd.wrapping_add(c, d)
+            b = turn24(b ^ c)
+            let p0: u64 = int.widen(places[12])
+            let p1: u64 = int.widen(places[13])
+            let p2: u64 = int.widen(places[14])
+            let p3: u64 = int.widen(places[15])
+            let x: Row = simd.join(
+                (simd.cast((inline.lanes(m, p0) : Simd[u8, 16])) : Simd[u64, 2]),
+                (simd.cast((inline.lanes(m, p1) : Simd[u8, 16])) : Simd[u64, 2]),
+            )
+            let y: Row = simd.join(
+                (simd.cast((inline.lanes(m, p2 + 256) : Simd[u8, 16])) : Simd[u64, 2]),
+                (simd.cast((inline.lanes(m, p3 + 256) : Simd[u8, 16])) : Simd[u64, 2]),
+            )
+            a = simd.wrapping_add(simd.wrapping_add(a, simd.wrapping_add(x, y)), b)
+            d = turn16(d ^ a)
+            c = simd.wrapping_add(c, d)
+            b = turn63(b ^ c)
+            a = down(a)
+            c = up(c)
+            d = across(d)
+        }
         h0 = h0 ^ a ^ c
         h1 = h1 ^ b ^ d
         at += 128
@@ -474,26 +277,33 @@ fn copy_to_buf(
     src_start: u64,
     count: u64,
 ) noalloc {
+    // The last words may cover bytes already copied: lengths vary, and a loop over them would guess.
+    if count < 16 {
+        if count >= 8 {
+            let first: u64 = list.word_le(src, src_start)
+            let last: u64 = list.word_le(src, src_start + count - 8)
+            inline.set_word_le(mut buf, dst_start, first)
+            inline.set_word_le(mut buf, dst_start + count - 8, last)
+        } else if count >= 4 {
+            let first: u32 = list.word_le(src, src_start)
+            let last: u32 = list.word_le(src, src_start + count - 4)
+            inline.set_word_le(mut buf, dst_start, first)
+            inline.set_word_le(mut buf, dst_start + count - 4, last)
+        } else {
+            for i in 0u64 .. count {
+                buf[dst_start + i] = src[src_start + i]
+            }
+        }
+        return
+    }
     let mut i = 0u64
-    while count - i >= 16 {
+    while i + 16 < count {
         let v: Simd[u8, 16] = list.lanes(src, src_start + i)
         inline.set_lanes(mut buf, dst_start + i, v)
         i += 16
     }
-    if count - i >= 8 {
-        let w: u64 = list.word_le(src, src_start + i)
-        inline.set_word_le(mut buf, dst_start + i, w)
-        i += 8
-    }
-    if count - i >= 4 {
-        let w: u32 = list.word_le(src, src_start + i)
-        inline.set_word_le(mut buf, dst_start + i, w)
-        i += 4
-    }
-    while i < count {
-        buf[dst_start + i] = src[src_start + i]
-        i += 1
-    }
+    let v: Simd[u8, 16] = list.lanes(src, src_start + count - 16)
+    inline.set_lanes(mut buf, dst_start + count - 16, v)
 }
 
 fn zero_buf_tail(mut buf: Inline[u8, 128], start: u64) noalloc {
