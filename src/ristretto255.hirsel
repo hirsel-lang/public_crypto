@@ -310,6 +310,8 @@ pkg fn verification_residue(
     point(acc)
 }
 
+/// The product of a public scalar and a public point. Its time and its memory reads depend on both,
+/// so never pass a secret.
 pub fn mul(s: scalar25519.Scalar, p: Point) -> Point noalloc {
     let digits = scalar25519.signed_digits(s, 5)
     let tab = odd_multiples(p)
@@ -323,6 +325,8 @@ pub fn mul(s: scalar25519.Scalar, p: Point) -> Point noalloc {
     point(k)
 }
 
+/// The product of a public scalar and the base point. Its time and its memory reads depend on the
+/// scalar, so never pass a secret.
 pub fn mul_base(s: scalar25519.Scalar) -> Point noalloc {
     let (low, high) = scalar25519.halves(s)
     let low_digits = scalar25519.signed_digits(low, 7)
@@ -499,6 +503,8 @@ fn pippenger(scalars: List[scalar25519.Scalar], points: List[Point], width: u64)
     acc
 }
 
+/// The sum of each scalar times its point, for public values only: its time and its memory reads
+/// depend on them. Panics if the lists differ in length.
 pub fn multiscalar_mul(scalars: List[scalar25519.Scalar], points: List[Point]) -> Point {
     let n = list.len(scalars)
     assert(n == list.len(points))
